@@ -62,7 +62,8 @@ const preload = `(() => {
       '--remote-debugging-port=0', '--user-data-dir=' + profile, 'about:blank'
     ], { stdio: 'ignore' });
     const portFile = path.join(profile, 'DevToolsActivePort');
-    for (let i = 0; i < 100 && !fs.existsSync(portFile); i++) await new Promise(r => setTimeout(r, 100));
+    // A CI runner's first Chrome can take well over 10 s to listen (linux-x64 on GitHub's runner did not, at 10 s).
+    for (let i = 0; i < 300 && !fs.existsSync(portFile); i++) await new Promise(r => setTimeout(r, 100));
     if (!fs.existsSync(portFile)) throw new Error('Chrome did not start');
     const port = Number(fs.readFileSync(portFile, 'utf8').split('\n')[0]);
     const pages = await (await fetch('http://127.0.0.1:' + port + '/json/list')).json();
@@ -103,15 +104,32 @@ const preload = `(() => {
     // Real mouse input (Chrome's own events: the right button's mousedown, then contextmenu as on Linux).
     const mouse = async (type, x, y, button = 'left') =>
       cdp('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'none' : button, clickCount: 1 });
+    // The point to press: taken once the element has stayed put for two frames and the point is on it. Diagrams drawn
+    // late move what is below them, and on a slower machine (win-x64 on GitHub's runner) the table's right-click landed
+    // on the diagram above it and copied that.
     const centre = async selector => {
-      const at = await run(`(() => {
-        const el = document.querySelector(${JSON.stringify(selector)});
-        if (!el) return null;
-        el.scrollIntoView({ block: 'center' });
-        const r = el.getBoundingClientRect();
-        return { x: r.left + Math.min(r.width / 2, 20), y: r.top + r.height / 2 };
-      })()`);
-      if (!at) throw new Error('missing ' + selector);
+      let at = null;
+      for (let i = 0; i < 40 && !(at && at.on); i++) {
+        if (at) await new Promise(r => setTimeout(r, 100));
+        at = await run(`(async () => {
+          const el = document.querySelector(${JSON.stringify(selector)});
+          if (!el) return null;
+          el.scrollIntoView({ block: 'center' });
+          const frame = () => new Promise(r => requestAnimationFrame(() => r()));
+          let r = el.getBoundingClientRect();
+          for (let n = 0; n < 20; n++) {
+            await frame(); await frame();
+            const s = el.getBoundingClientRect();
+            if (s.top === r.top && s.left === r.left && s.height === r.height) break;
+            r = s;
+          }
+          const x = r.left + Math.min(r.width / 2, 20), y = r.top + r.height / 2;
+          const hit = document.elementFromPoint(x, y);
+          return { x, y, on: !!hit && (hit === el || el.contains(hit)) };
+        })()`);
+        if (!at) throw new Error('missing ' + selector);
+      }
+      if (!at.on) throw new Error('nothing of ' + selector + ' under its own centre');
       return at;
     };
     const rightClick = async selector => {
