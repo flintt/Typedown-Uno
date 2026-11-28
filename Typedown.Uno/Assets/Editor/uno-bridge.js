@@ -905,7 +905,12 @@
             }, 0);
             return;
         }
-        showContextMenu(e.clientX, e.clientY, e.target);
+        // The right button's press moves the caret and the block under it is drawn again: by the contextmenu, its target
+        // can be a node no longer in the page, inside no table or figure (on a slower machine - GitHub's linux-x64 runner
+        // - a table's right-click gave the plain menu). What is under the pointer now is the same object, drawn anew.
+        var target = e.target;
+        if (target && target.isConnected === false) target = document.elementFromPoint(e.clientX, e.clientY) || target;
+        showContextMenu(e.clientX, e.clientY, target);
         // capture: the editor stops the event from bubbling out of its container
     }, true);
     window.addEventListener('mousedown', function (e) {

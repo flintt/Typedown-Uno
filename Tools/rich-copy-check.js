@@ -19,6 +19,12 @@ const server = http.createServer((req, res) => {
 const preload = `(() => {
   const listeners = [], previous = {};
   window.__last = {}; window.__rich = []; window.__copiedText = ''; window.__copyId = null; window.__messages = []; window.__invokes = [];
+  // Each right-click as the page saw it, for a menu that came out wrong: what was pressed, whether it was still in the
+  // page, and what is under the pointer by the contextmenu.
+  window.__contextLog = [];
+  const place = el => el ? el.nodeName + (el.closest && el.closest('figure[data-role]') ? ' in ' + el.closest('figure[data-role]').dataset.role : '') : null;
+  addEventListener('mousedown', e => { if (e.button === 2) window.__contextLog.push({ down: place(e.target), x: e.clientX, y: e.clientY }); }, true);
+  addEventListener('contextmenu', e => window.__contextLog.push({ menu: place(e.target), connected: e.target.isConnected, under: place(document.elementFromPoint(e.clientX, e.clientY)) }), true);
   const deliver = value => listeners.forEach(fn => fn({ data: JSON.stringify(value) }));
   const answers = {
     GetSettings: { markdown: '# Blocks\\n\\nSee [Typedown](https://example.com/td) here.\\n\\n![pic](pics/a%20b.png) and ![web](https://example.com/w.png)\\n\\n\`\`\`js\\nlet x = 1\\n\`\`\`\\n\\n| Name | Value |\\n| --- | --- |\\n| Alpha | **Bold** |\\n\\n\`\`\`mermaid\\ngraph TD\\nA-->B\\n\`\`\`\\n\\n\`\`\`mermaid\\neventmodeling\\ntimeframe 01 ui CartUI\\ntimeframe 02 command AddItem\\ntimeframe 03 event ItemAdded\\n\`\`\`\\n\\n\`\`\`mermaid\\njourney\\n    title My working day\\n    section Go to work\\n      Make tea: 5: Me\\n\`\`\`\\n', sourceCode: false, readOnly: false, fontSize: 16, lineHeight: 1.6,
@@ -146,7 +152,7 @@ const preload = `(() => {
         const r = row.getBoundingClientRect();
         return { x: r.left + 10, y: r.top + r.height / 2 };
       })()`);
-      if (!at) throw new Error('no menu item ' + label + ' in ' + JSON.stringify(await menuItems(menu)));
+      if (!at) throw new Error('no menu item ' + label + ' in ' + JSON.stringify(await menuItems(menu)) + '; right-clicks: ' + JSON.stringify(await run('window.__contextLog.slice(-4)')));
       await mouse('mouseMoved', at.x, at.y);
       await new Promise(r => setTimeout(r, 50));
       await mouse('mousePressed', at.x, at.y);
