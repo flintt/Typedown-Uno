@@ -414,5 +414,6 @@
   "CmdResetZoom": "Reset zoom",
   "NewFromClipboard": "New from clipboard",
   "CmdNewFromClipboard": "New from clipboard",
-  "NoClipboardText": "There is no text on the clipboard."
+  "NoClipboardText": "There is no text on the clipboard.",
+  "ClipboardWriteFailed": "The copy was not made: another program is holding the clipboard"
 }

@@ -422,5 +422,6 @@ public static partial class LocaleTables
         ["NewFromClipboard"] = "Novo da área de transferência",
         ["CmdNewFromClipboard"] = "Novo da área de transferência",
         ["NoClipboardText"] = "Não há texto na área de transferência.",
+        ["ClipboardWriteFailed"] = "Não foi copiado: outro programa está a ocupar a área de transferência",
     };
 }

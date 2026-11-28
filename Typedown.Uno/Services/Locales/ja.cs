@@ -422,5 +422,6 @@ public static partial class LocaleTables
         ["NewFromClipboard"] = "クリップボードから新規作成",
         ["CmdNewFromClipboard"] = "クリップボードから新規作成",
         ["NoClipboardText"] = "クリップボードにテキストがありません。",
+        ["ClipboardWriteFailed"] = "コピーできませんでした: 別のプログラムがクリップボードを使用中です",
     };
 }

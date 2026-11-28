@@ -414,5 +414,6 @@
   "CmdResetZoom": "Zoom zurücksetzen",
   "NewFromClipboard": "Neu aus Zwischenablage",
   "CmdNewFromClipboard": "Neu aus Zwischenablage",
-  "NoClipboardText": "In der Zwischenablage ist kein Text."
+  "NoClipboardText": "In der Zwischenablage ist kein Text.",
+  "ClipboardWriteFailed": "Nicht kopiert: Ein anderes Programm hält die Zwischenablage belegt"
 }

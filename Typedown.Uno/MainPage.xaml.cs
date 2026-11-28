@@ -214,6 +214,9 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
         tabs.PropertyChanged += (_, _) => DispatcherQueue.TryEnqueue(UpdateTabBar);
         TabBar.TabItemsSource = tabs.Tabs;
         settings.PropertyChanged += OnSettingChanged;
+        // A copy the clipboard never took (another program held it for the whole retry): said in the status bar, not in
+        // a dialog over the document (Typedown's card).
+        Services.ClipboardWrite.GaveUp += OnClipboardWriteGaveUp;
         // The settings are one object shared by every window, so a page that goes away has to take its handlers
         // with it — otherwise the next settings change runs them against a window that no longer exists.
         Unloaded += (_, _) =>
@@ -597,6 +600,7 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
     /// </summary>
     private async Task<(string? text, string? html)> ReadClipboardForPasteAsync()
     {
+        if (!await ClipboardAnswersAsync()) return (null, null);
         var view = Clipboard.GetContent();
         if (view == null || !view.Contains(StandardDataFormats.Text)) return (null, null);
         var text = await view.GetTextAsync();
@@ -653,11 +657,25 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
         Services.WebViewCaret.Focus(EditorView);
     }
 
+    /// <summary>
+    /// Linux: whether the clipboard's owner says what it offers within a moment. Another program holding the clipboard and
+    /// never answering (as Windows' "OpenClipboard failed", Typedown d6df6d4d9) is taken as a clipboard with nothing on
+    /// it now - logged, no error, nothing waited for: a read of Uno's or WebKit's would wait for it for half a minute.
+    /// </summary>
+    private static async Task<bool> ClipboardAnswersAsync()
+    {
+        if (!Services.GtkClipboard.IsAvailable) return true;
+        if (await Services.GtkClipboard.ReadTargetsAsync() != null) return true;
+        Services.Log.Write($"clipboard: its owner did not answer within {Services.GtkClipboard.AnswerTimeoutMs} ms (held by another program?); nothing pasted");
+        return false;
+    }
+
     /// <summary>Paste with formatting dropped: the same clipboard text, handed over without its HTML.</summary>
     private async Task PasteAsPlainTextAsync()
     {
         try
         {
+            if (!await ClipboardAnswersAsync()) return;
             var view = Clipboard.GetContent();
             if (view == null || !view.Contains(StandardDataFormats.Text)) return;
             var text = await view.GetTextAsync();
@@ -731,7 +749,7 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
                 lastCopiedText = data;
                 if (pendingRichCopyId != null) pendingRichCopySource = data;
             }
-            try { Clipboard.SetContent(clipboardBatch); } catch (Exception ex) { Services.Log.Error("set clipboard", ex); }
+            Services.ClipboardWrite.Set(clipboardBatch);
             return (object?)true;
         });
         // The editor's existing copyBlock path produces the exact Markdown source first. The page then asks for it
@@ -798,7 +816,7 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
                             package.SetData(format, stream);
                         }
                     }
-                    Clipboard.SetContent(package);
+                    Services.ClipboardWrite.Set(package);
                 }
                 lastCopiedText = text;
                 pendingClipboardHtml = null;
@@ -1021,6 +1039,13 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
             case "ClipboardImageRequest":
                 DispatcherQueue.TryEnqueue(async () => await InsertClipboardImageAsync());
                 break;
+            case "PasteKeyPressed":
+                // Ctrl+V (or Shift+Insert) in the page, taken by uno-bridge.js before WebKit's own paste, which reads the
+                // clipboard with the page stopped: a program holding the clipboard and never answering held the editor for
+                // half a minute. The host reads it, and gives up on an owner that does not answer (ClipboardAnswersAsync).
+                var plainKey = args?["plain"]?.GetValue<bool>() == true;
+                DispatcherQueue.TryEnqueue(async () => { if (plainKey) await PasteAsPlainTextAsync(); else await PasteClipboardContentAsync(); });
+                break;
             case "ClipboardPasteRequest":
                 // Some WebKit/X11 combinations expose no DataTransferItem entries, and a picture copied in a browser
                 // comes as image/png and text/html with no plain text. Inspecting the native clipboard lets the host
@@ -1052,7 +1077,7 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
                 {
                     var package = new DataPackage();
                     package.SetText(copyText);
-                    try { Clipboard.SetContent(package); } catch (Exception ex) { Services.Log.Error("copy to clipboard", ex); }
+                    Services.ClipboardWrite.Set(package);
                 });
                 break;
             case "PasteRequested":
@@ -1239,6 +1264,7 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
     {
         try
         {
+            if (!await ClipboardAnswersAsync()) return;
             // Linux: the picture through GTK (Uno's X11 clipboard hands out none).
             if (Services.GtkClipboard.IsAvailable && await Services.GtkClipboard.ReadImageAsync() is { } picture)
             {
@@ -1265,6 +1291,7 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
         if (document == null) return;
         try
         {
+            if (!await ClipboardAnswersAsync()) return;
             var view = Clipboard.GetContent();
             if (view == null) return;
             byte[]? bytes = null;
@@ -1508,8 +1535,14 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
     }
 
     /// <summary>Drops every subscription this page holds on the shared settings.</summary>
+    private void OnClipboardWriteGaveUp()
+    {
+        SetStatus(Loc.Get("ClipboardWriteFailed"));
+    }
+
     private void DetachFromSettings()
     {
+        Services.ClipboardWrite.GaveUp -= OnClipboardWriteGaveUp;
         settings.PropertyChanged -= OnSettingChanged;
         foreach (var handler in menuToggleHandlers) settings.PropertyChanged -= handler;
         menuToggleHandlers.Clear();
@@ -2133,7 +2166,7 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
         {
             Add("Rename", async () => await RenameAsync(item));
             Add("Delete", async () => await DeleteAsync(item));
-            Add("CopyPath", () => { var p = new DataPackage(); p.SetText(item.FullPath); Clipboard.SetContent(p); });
+            Add("CopyPath", () => { var p = new DataPackage(); p.SetText(item.FullPath); Services.ClipboardWrite.Set(p); });
         }
         Add("RevealInFileManager", () => OpenPath(folder));
         Add("Refresh", () => RefreshTree());
@@ -2476,7 +2509,7 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
         if (TabPath(contextMenuTab) is not { } path) return;
         var package = new DataPackage();
         package.SetText(path);
-        try { Clipboard.SetContent(package); } catch (Exception ex) { Services.Log.Error("tab menu: copy path", ex); }
+        Services.ClipboardWrite.Set(package);
     }
 
     // The tab shown first, then its file found in the side pane's tree, as the pane's "show the current file" button does.
@@ -3284,7 +3317,7 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
         if (result.PublishedUrl == null) panel.Children.Add(new TextBlock { Text = Loc.Get("EditableWarning"), Opacity = 0.7, TextWrapping = TextWrapping.Wrap });
         var dialog = new ContentDialog { Title = Loc.Get("Shared"), Content = panel, PrimaryButtonText = Loc.Get("CopyLink"), SecondaryButtonText = Loc.Get("OpenInBrowser"), CloseButtonText = Loc.Get("Close"), XamlRoot = XamlRoot, RequestedTheme = DialogTheme };
         var choice = await ShowDialogAsync(dialog);
-        if (choice == ContentDialogResult.Primary) { var p = new DataPackage(); p.SetText(result.ShareUrl); Clipboard.SetContent(p); }
+        if (choice == ContentDialogResult.Primary) { var p = new DataPackage(); p.SetText(result.ShareUrl); Services.ClipboardWrite.Set(p); }
         else if (choice == ContentDialogResult.Secondary) await Launcher.LaunchUriAsync(new Uri(result.ShareUrl));
     }
 
@@ -3409,7 +3442,7 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
         {
             var package = new DataPackage();
             package.SetText(Services.AppInfo.Summary());
-            Clipboard.SetContent(package);
+            Services.ClipboardWrite.Set(package);
             SetStatus(Loc.Get("Copied"));
         }
     }

@@ -422,5 +422,6 @@ public static partial class LocaleTables
         ["NewFromClipboard"] = "Neu aus Zwischenablage",
         ["CmdNewFromClipboard"] = "Neu aus Zwischenablage",
         ["NoClipboardText"] = "In der Zwischenablage ist kein Text.",
+        ["ClipboardWriteFailed"] = "Nicht kopiert: Ein anderes Programm hält die Zwischenablage belegt",
     };
 }

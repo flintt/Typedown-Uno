@@ -65,6 +65,20 @@
             local(key === 'c' ? 'Copy' : 'Cut', { type: 'normal', copyInfo: null });
             return;
         }
+        // Ctrl+V, Ctrl+Shift+V and Shift+Insert go to the host before WebKit's own paste: WebKit reads the clipboard with
+        // the page stopped until its owner answers, and a program holding the clipboard and never answering held the
+        // editor for half a minute (Typedown d6df6d4d9 is the same on Windows). The host reads it - a picture, the text
+        // and its HTML, as the paste listener below hands it over - and gives up on an owner that does not answer. Not in
+        // a field of the page's own (the find box; source mode's editor is a text area too, and is the document's), nor in
+        // reading mode, which takes no paste.
+        var pasteKey = (ctrl && !e.altKey && key === 'v') || (e.shiftKey && !ctrl && !e.altKey && key === 'insert');
+        var pageField = nativeTextInput && !(target.closest && target.closest('.CodeMirror'));
+        if (pasteKey && window.__typedownMuya && !pageField) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (!isReadOnly()) send(JSON.stringify({ type: 'message', name: 'PasteKeyPressed', args: { plain: ctrl && e.shiftKey } }));
+            return;
+        }
         // Alt+1..9 belongs to the tab bar, which lives in the shell; the editor never does anything with it.
         if (e.altKey && !ctrl && !e.shiftKey && key.length === 1 && key >= '0' && key <= '9') {
             e.preventDefault();

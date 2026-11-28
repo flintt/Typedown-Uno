@@ -422,5 +422,6 @@ public static partial class LocaleTables
         ["NewFromClipboard"] = "Создать из буфера обмена",
         ["CmdNewFromClipboard"] = "Создать из буфера обмена",
         ["NoClipboardText"] = "В буфере обмена нет текста.",
+        ["ClipboardWriteFailed"] = "Не скопировано: буфер обмена занят другой программой",
     };
 }

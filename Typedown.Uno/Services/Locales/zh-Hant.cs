@@ -422,5 +422,6 @@ public static partial class LocaleTables
         ["NewFromClipboard"] = "從剪貼簿新增",
         ["CmdNewFromClipboard"] = "從剪貼簿新增",
         ["NoClipboardText"] = "剪貼簿裡沒有文字。",
+        ["ClipboardWriteFailed"] = "複製沒有成功：剪貼簿被其他程式佔用",
     };
 }

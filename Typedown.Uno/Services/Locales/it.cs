@@ -422,5 +422,6 @@ public static partial class LocaleTables
         ["NewFromClipboard"] = "Nuovo dagli appunti",
         ["CmdNewFromClipboard"] = "Nuovo dagli appunti",
         ["NoClipboardText"] = "Negli appunti non c'è testo.",
+        ["ClipboardWriteFailed"] = "Copia non riuscita: un altro programma sta usando gli appunti",
     };
 }

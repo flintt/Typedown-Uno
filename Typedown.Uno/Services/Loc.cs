@@ -165,6 +165,8 @@ public static class Loc
         ["NotConfigured"] = "Set the HedgeDoc server address in Settings first.", ["EditableWarning"] = "Anyone with this link can edit the note.", ["HedgeDocUnchanged"] = "The document hasn't changed since it was last shared, so here are the existing links.", ["HedgeDocChangedPrompt"] = "The document has changed since it was last shared. HedgeDoc can't update a note, so re-uploading creates a new link.", ["ReUpload"] = "Re-upload", ["UseOldLink"] = "Use old link",
         ["Exported"] = "Exported: {0}", ["AboutText"] = "Typedown (Uno Platform edition)\nCross-platform Markdown editor; editing engine from MarkText/Muya.",
         ["AboutEditor"] = "Editor engine", ["AboutWebEngine"] = "Web engine", ["AboutSystem"] = "System", ["AboutSession"] = "Desktop session",
+        // A copy the clipboard never took (Services.ClipboardWrite: another program held it for the whole retry).
+        ["ClipboardWriteFailed"] = "The copy was not made: another program is holding the clipboard",
         ["CopyInfo"] = "Copy details", ["Copied"] = "Copied", ["AboutIssue"] = "Please include these details in a bug report.", ["ReportIssue"] = "Report an issue on GitHub",
         ["Copy"] = "Copy", ["Cut"] = "Cut", ["Paste"] = "Paste", ["ThemeFolder"] = "Theme folder", ["ReloadThemes"] = "Reload themes",
         ["ThemeDocument"] = "How to write a theme", ["ThemeDesigner"] = "Theme designer…", ["PasswordSessionOnly"] = "No system credential store was found. The password is kept only until Typedown exits.",

@@ -422,5 +422,6 @@ public static partial class LocaleTables
         ["NewFromClipboard"] = "Nuevo desde el portapapeles",
         ["CmdNewFromClipboard"] = "Nuevo desde el portapapeles",
         ["NoClipboardText"] = "No hay texto en el portapapeles.",
+        ["ClipboardWriteFailed"] = "No se copió: otro programa está usando el portapapeles",
     };
 }

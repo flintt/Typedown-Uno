@@ -105,8 +105,50 @@ public static class GtkClipboard
 
     // The picture types a paste takes, in the order it prefers them.
     private static readonly string[] ImageTypes = { "image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp" };
-    private static TargetsReceived? targetsReceived;
-    private static ContentsReceived? contentsReceived;
+    // The callbacks of requests GTK has not answered yet. Each request has its own, kept until GTK calls it: a request
+    // to a program that holds the clipboard and never answers is answered by GTK only when it gives up, long after the
+    // read here stopped waiting - and a callback collected meanwhile would be called all the same.
+    private static readonly HashSet<Delegate> unanswered = new();
+
+    /// <summary>How long a read waits for the clipboard's owner to say what it offers: then it is taken as held.</summary>
+    public const int AnswerTimeoutMs = 1500;
+
+    /// <summary>
+    /// What the clipboard offers (its targets), or null when its owner did not answer within the time given - another
+    /// program holding the clipboard and not letting it go, which used to hang the paste (WebKit waits for its answer
+    /// with the page stopped; Typedown d6df6d4d9 is the same on Windows: "OpenClipboard failed").
+    /// </summary>
+    public static async Task<List<string>?> ReadTargetsAsync(int timeoutMs = AnswerTimeoutMs)
+    {
+        var done = new TaskCompletionSource<List<string>?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        TargetsReceived? received = null;
+        received = (_, atoms, count, _) =>
+        {
+            lock (unanswered) unanswered.Remove(received!);
+            try
+            {
+                var offered = new List<string>();
+                for (var i = 0; i < count; i++)
+                {
+                    var name = gdk_atom_name(Marshal.ReadIntPtr(atoms, i * IntPtr.Size));
+                    if (name == IntPtr.Zero) continue;
+                    offered.Add(Marshal.PtrToStringUTF8(name) ?? "");
+                    g_free(name);
+                }
+                done.TrySetResult(offered);
+            }
+            catch (Exception ex) { Log.Error("gtk clipboard (targets)", ex); done.TrySetResult(new List<string>()); }
+        };
+        lock (unanswered) unanswered.Add(received);
+        Schedule(_ =>
+        {
+            try { gtk_clipboard_request_targets(gtk_clipboard_get(gdk_atom_intern("CLIPBOARD", false)), received, IntPtr.Zero); }
+            catch (Exception ex) { Log.Error("gtk clipboard (request)", ex); lock (unanswered) unanswered.Remove(received); done.TrySetResult(new List<string>()); }
+            return false;
+        });
+        var finished = await Task.WhenAny(done.Task, Task.Delay(timeoutMs));
+        return finished == done.Task ? done.Task.Result : null;
+    }
 
     /// <summary>
     /// The picture on the clipboard and its type, or null when it holds none (or no answer within 5 s). Uno's clipboard
@@ -116,8 +158,11 @@ public static class GtkClipboard
     {
         var done = new TaskCompletionSource<(byte[] bytes, string type)?>(TaskCreationOptions.RunContinuationsAsynchronously);
         string? chosen = null;
+        ContentsReceived? contentsReceived = null;
+        TargetsReceived? targetsReceived = null;
         contentsReceived = (_, selectionData, _) =>
         {
+            lock (unanswered) unanswered.Remove(contentsReceived!);
             try
             {
                 var length = 0;
@@ -131,6 +176,7 @@ public static class GtkClipboard
         };
         targetsReceived = (clipboard, atoms, count, _) =>
         {
+            lock (unanswered) unanswered.Remove(targetsReceived!);
             try
             {
                 var offered = new List<string>();
@@ -144,14 +190,16 @@ public static class GtkClipboard
                 chosen = ImageTypes.FirstOrDefault(offered.Contains);
                 Log.Write($"clipboard offers: {string.Join(", ", offered)}");
                 if (chosen == null) { done.TrySetResult(null); return; }
+                lock (unanswered) unanswered.Add(contentsReceived);
                 gtk_clipboard_request_contents(clipboard, gdk_atom_intern(chosen, false), contentsReceived, IntPtr.Zero);
             }
             catch (Exception ex) { Log.Error("gtk clipboard (targets)", ex); done.TrySetResult(null); }
         };
+        lock (unanswered) unanswered.Add(targetsReceived);
         Schedule(_ =>
         {
             try { gtk_clipboard_request_targets(gtk_clipboard_get(gdk_atom_intern("CLIPBOARD", false)), targetsReceived, IntPtr.Zero); }
-            catch (Exception ex) { Log.Error("gtk clipboard (request)", ex); done.TrySetResult(null); }
+            catch (Exception ex) { Log.Error("gtk clipboard (request)", ex); lock (unanswered) unanswered.Remove(targetsReceived); done.TrySetResult(null); }
             return false;
         });
         var finished = await Task.WhenAny(done.Task, Task.Delay(5000));

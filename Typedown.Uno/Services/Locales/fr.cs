@@ -422,5 +422,6 @@ public static partial class LocaleTables
         ["NewFromClipboard"] = "Nouveau depuis le presse-papiers",
         ["CmdNewFromClipboard"] = "Nouveau depuis le presse-papiers",
         ["NoClipboardText"] = "Le presse-papiers ne contient pas de texte.",
+        ["ClipboardWriteFailed"] = "Copie non effectuée : un autre programme occupe le presse-papiers",
     };
 }

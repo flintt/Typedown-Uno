@@ -422,5 +422,6 @@ public static partial class LocaleTables
         ["NewFromClipboard"] = "클립보드에서 새로 만들기",
         ["CmdNewFromClipboard"] = "클립보드에서 새로 만들기",
         ["NoClipboardText"] = "클립보드에 텍스트가 없습니다.",
+        ["ClipboardWriteFailed"] = "복사하지 못했습니다: 다른 프로그램이 클립보드를 사용 중입니다",
     };
 }
