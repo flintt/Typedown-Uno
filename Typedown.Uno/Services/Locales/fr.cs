@@ -410,5 +410,14 @@ public static partial class LocaleTables
         ["TabCloseToTheRight"] = "Fermer les onglets à droite",
         ["TabNotSavedYet"] = "Pas encore enregistré dans un fichier",
         ["TabShowInSidePane"] = "Afficher dans le volet latéral",
+        ["SaveStateSaved"] = "Enregistré",
+        ["SaveStateUnsaved"] = "Non enregistré",
+        ["SaveStateLastSaved"] = "Dernier enregistrement {0}",
+        ["ZoomIn"] = "Zoom avant",
+        ["ZoomOut"] = "Zoom arrière",
+        ["ResetZoom"] = "Réinitialiser le zoom",
+        ["CmdZoomIn"] = "Zoom avant",
+        ["CmdZoomOut"] = "Zoom arrière",
+        ["CmdResetZoom"] = "Réinitialiser le zoom",
     };
 }

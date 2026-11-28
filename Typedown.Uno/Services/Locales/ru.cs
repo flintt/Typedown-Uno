@@ -410,5 +410,14 @@ public static partial class LocaleTables
         ["TabCloseToTheRight"] = "Закрыть вкладки справа",
         ["TabNotSavedYet"] = "Ещё не сохранено в файл",
         ["TabShowInSidePane"] = "Показать на боковой панели",
+        ["SaveStateSaved"] = "Сохранено",
+        ["SaveStateUnsaved"] = "Не сохранено",
+        ["SaveStateLastSaved"] = "Последнее сохранение {0}",
+        ["ZoomIn"] = "Увеличить",
+        ["ZoomOut"] = "Уменьшить",
+        ["ResetZoom"] = "Сбросить масштаб",
+        ["CmdZoomIn"] = "Увеличить",
+        ["CmdZoomOut"] = "Уменьшить",
+        ["CmdResetZoom"] = "Сбросить масштаб",
     };
 }

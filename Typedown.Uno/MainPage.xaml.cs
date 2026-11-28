@@ -205,6 +205,8 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
             }
             if (e.PropertyName is nameof(DocumentViewModel.FilePath) or nameof(DocumentViewModel.Saved)) _ = RefreshHomeAsync();
             if (e.PropertyName is nameof(DocumentViewModel.FilePath) or nameof(DocumentViewModel.FileFormat)) UpdateFileFormatText();
+            // Saved (by hand, automatically, another tab shown) or another file: its time on disk read again.
+            if (e.PropertyName is nameof(DocumentViewModel.FilePath) or nameof(DocumentViewModel.Saved) or nameof(DocumentViewModel.FileFormat)) UpdateLastSaved();
         });
         document.RunOnUi += work => DispatcherQueue.TryEnqueue(async () => await work());
         document.FileOpened += path => DispatcherQueue.TryEnqueue(() => OnFileOpened(path));
@@ -412,6 +414,71 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
         FileFormatText.Text = document?.FilePath == null || format == null ? ""
             : $"{format.EncodingLabel}{(format.LossyDecode ? " ⚠" : "")} · {format.LineEndingLabel}";
     }
+
+    // ---- the status bar's save state and zoom (Typedown efce40aa4, d2fb25afd, 6a7356057) ----------------------------
+
+    private DateTime? lastSaved;
+    private int lastSavedAsked;
+
+    // When the file was last saved: its time on disk, read off the UI thread (a network folder can be slow). A later ask
+    // (another tab, another save) answered first wins.
+    private async void UpdateLastSaved()
+    {
+        var path = document?.FilePath;
+        var asked = ++lastSavedAsked;
+        DateTime? when = null;
+        if (!string.IsNullOrEmpty(path))
+        {
+            try { when = await Task.Run(() => File.Exists(path) ? File.GetLastWriteTime(path) : (DateTime?)null); }
+            catch (Exception ex) { Services.Log.Write($"status bar: last saved of {Path.GetFileName(path)}: {ex.Message}"); }
+        }
+        if (asked != lastSavedAsked) return;
+        lastSaved = when;
+        ShowSaveState();
+    }
+
+    private static System.Globalization.CultureInfo InterfaceCulture()
+    {
+        try { return System.Globalization.CultureInfo.GetCultureInfo(Loc.Language); }
+        catch (System.Globalization.CultureNotFoundException) { return System.Globalization.CultureInfo.CurrentCulture; }
+    }
+
+    // "Saved · 14:32" (the home page's RecentTime rule), "Not saved · 14:32" with changes since; the tip has the whole date
+    // and time. An untitled document: "Not saved" once it has text of its own, nothing while it is blank.
+    private void ShowSaveState()
+    {
+        if (document == null) return;
+        var culture = InterfaceCulture();
+        var state = document.FilePath == null && document.Saved ? "" : Loc.Get(document.Saved ? "SaveStateSaved" : "SaveStateUnsaved");
+        SaveStateText.Text = state + (lastSaved is { } when && state.Length > 0 ? " \u00B7 " + RecentTime.Format(when, DateTime.Now, culture) : "");
+        ToolTipService.SetToolTip(SaveStateText, lastSaved is { } saved ? Loc.Format("SaveStateLastSaved", saved.ToString("F", culture)) : null);
+    }
+
+    // The zoom's percent, and each button's tip with its shortcut as set now.
+    private void ShowZoom()
+    {
+        ZoomResetButton.Content = $"{EditorZoom.Percent(settings.FontSize)}%";
+        void Tip(FrameworkElement button, string key, ShortcutCommand command)
+        {
+            var keys = settings.Shortcuts.Get(command).ToString();
+            ToolTipService.SetToolTip(button, keys.Length == 0 ? Loc.Get(key) : $"{Loc.Get(key)} ({keys})");
+        }
+        Tip(ZoomOutButton, "CmdZoomOut", ShortcutCommand.ZoomOut);
+        Tip(ZoomResetButton, "CmdResetZoom", ShortcutCommand.ResetZoom);
+        Tip(ZoomInButton, "CmdZoomIn", ShortcutCommand.ZoomIn);
+    }
+
+    private void ZoomIn() => settings.FontSize = EditorZoom.In(settings.FontSize);
+
+    private void ZoomOut() => settings.FontSize = EditorZoom.Out(settings.FontSize);
+
+    private void ResetZoom() => settings.FontSize = EditorZoom.DefaultFontSize;
+
+    private void OnZoomOutClick(object sender, RoutedEventArgs e) => ZoomOut();
+
+    private void OnZoomInClick(object sender, RoutedEventArgs e) => ZoomIn();
+
+    private void OnZoomResetClick(object sender, RoutedEventArgs e) => ResetZoom();
 
     private string? pendingWordCount;
     private string? shownWordCount;
@@ -1558,6 +1625,10 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
         view.Items.Add(Toggle("SidePane", () => settings.SidePaneOpen, v => settings.SidePaneOpen = v, ShortcutCommand.SidePane));
         view.Items.Add(Toggle("StatusBar", () => settings.StatusBarOpen, v => settings.StatusBarOpen = v));
         view.Items.Add(Item("FullScreen", ToggleFullScreen, ShortcutCommand.FullScreen));
+        view.Items.Add(new MenuFlyoutSeparator());
+        view.Items.Add(Item("ZoomIn", ZoomIn, ShortcutCommand.ZoomIn));
+        view.Items.Add(Item("ZoomOut", ZoomOut, ShortcutCommand.ZoomOut));
+        view.Items.Add(Item("ResetZoom", ResetZoom, ShortcutCommand.ResetZoom));
         view.Items.Add(new MenuFlyoutSeparator());
         view.Items.Add(Item("NextTab", async () => { if (tabs != null) await tabs.SwitchRelativeAsync(1); }, ShortcutCommand.NextTab));
         view.Items.Add(Item("PreviousTab", async () => { if (tabs != null) await tabs.SwitchRelativeAsync(-1); }, ShortcutCommand.PreviousTab));
@@ -2846,7 +2917,8 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
                     Loc.Apply(settings.Language); ApplyStrings(); BuildMenus(); UpdateTitle(); _ = PostContextMenuStrings(); _ = RefreshHomeAsync();
                     _ = Post("SettingsChanged", new Dictionary<string, object?> { ["hideDoneLabel"] = Loc.Get("HideDoneRun") });
                     break;
-                case nameof(AppSettings.Shortcuts): BuildMenus(); _ = PostShortcutMap(); break;
+                case nameof(AppSettings.Shortcuts): BuildMenus(); _ = PostShortcutMap(); ShowZoom(); break;
+                case nameof(AppSettings.FontSize): ShowZoom(); break;
             }
         });
     }
@@ -2863,6 +2935,8 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
         SearchBox.PlaceholderText = Loc.Get("SearchPlaceholder");
         OpenFolderButton.Content = Loc.Get("OpenFolder");
         ApplyReadOnlyBadge();
+        ShowSaveState();
+        ShowZoom();
     }
 
     /// <summary>

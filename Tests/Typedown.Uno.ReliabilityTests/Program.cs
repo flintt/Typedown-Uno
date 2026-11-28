@@ -502,6 +502,27 @@ try
     Check(inRoot.Name == "c.md" && inRoot.Relative == Path.Combine("deep", "c.md") && outside.Relative == Path.Combine(root, "elsewhere.md") && outside.Recent,
         "quick open: a row says where the file is in the folder, or its whole path when it is elsewhere");
 
+    // The editor's zoom (View > Zoom, the status bar's buttons): a tenth of the font size a step, at least one, within 8
+    // to 48, the percent of 16; and the status bar's last saved time, as the home page writes it (Typedown's RecentTimeTests).
+    Check(EditorZoom.In(16) == 18 && EditorZoom.Out(16) == 15 && EditorZoom.Percent(18) == 113 && EditorZoom.Percent(16) == 100,
+        $"zoom: 16 in is 18 (113%), out 15 ({EditorZoom.In(16)}, {EditorZoom.Out(16)}, {EditorZoom.Percent(18)}%)");
+    Check(EditorZoom.In(8) == 9 && EditorZoom.Out(9) == 8 && EditorZoom.Out(8) == 8 && EditorZoom.In(48) == 48 && EditorZoom.In(46) == 48,
+        "zoom: a step of one at least, never past 8 or 48");
+    var zoomed = 16;
+    for (var i = 0; i < 5; i++) zoomed = EditorZoom.In(zoomed);
+    for (var i = 0; i < 5; i++) zoomed = EditorZoom.Out(zoomed);
+    Check(Math.Abs(zoomed - 16) <= 1, $"zoom: five steps in and five out come back near where they began ({zoomed})");
+    string Plain(string text) => text.Replace(' ', ' ').Replace(' ', ' ');
+    var savedNow = new DateTime(2026, 10, 24, 10, 0, 0);
+    var en = System.Globalization.CultureInfo.GetCultureInfo("en-US");
+    Check(Plain(RecentTime.Format(new DateTime(2026, 10, 24, 9, 30, 0), savedNow, en)) == "9:30 AM", "last saved: today, the time");
+    Check(Plain(RecentTime.Format(new DateTime(2026, 10, 20, 15, 5, 0), savedNow, en)) == "Tue 3:05 PM", "last saved: within the week, the weekday and the whole time");
+    var zhTime = RecentTime.Format(new DateTime(2026, 10, 20, 15, 5, 0), savedNow, System.Globalization.CultureInfo.GetCultureInfo("zh-Hans"));
+    Check(zhTime.StartsWith("周二 ") && zhTime.Contains("15:05"), $"last saved: in Chinese the weekday and the time, not the first letter of PM ({zhTime})");
+    Check(RecentTime.Format(new DateTime(2026, 10, 1, 9, 30, 0), savedNow, en) == "10/1/2026"
+        && RecentTime.Format(new DateTime(2026, 10, 1, 9, 30, 0), savedNow, System.Globalization.CultureInfo.GetCultureInfo("de")) == "01.10.2026",
+        "last saved: before the week, the date in the language's form");
+
     // The theme designer through a loopback address (a Snap or Flatpak browser may not read ~/.local/share): the page
     // at the address given, nothing without the random token in the path, and the newest page under its name.
     using (var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) })

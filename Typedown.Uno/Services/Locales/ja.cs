@@ -410,5 +410,14 @@ public static partial class LocaleTables
         ["TabCloseToTheRight"] = "右側のタブを閉じる",
         ["TabNotSavedYet"] = "まだファイルに保存されていません",
         ["TabShowInSidePane"] = "サイドパネルに表示",
+        ["SaveStateSaved"] = "保存済み",
+        ["SaveStateUnsaved"] = "未保存",
+        ["SaveStateLastSaved"] = "最終保存 {0}",
+        ["ZoomIn"] = "拡大",
+        ["ZoomOut"] = "縮小",
+        ["ResetZoom"] = "ズームをリセット",
+        ["CmdZoomIn"] = "拡大",
+        ["CmdZoomOut"] = "縮小",
+        ["CmdResetZoom"] = "ズームをリセット",
     };
 }

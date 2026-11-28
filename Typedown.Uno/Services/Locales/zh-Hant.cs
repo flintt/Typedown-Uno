@@ -410,5 +410,14 @@ public static partial class LocaleTables
         ["TabCloseToTheRight"] = "關閉右側分頁",
         ["TabNotSavedYet"] = "尚未儲存為檔案",
         ["TabShowInSidePane"] = "在側邊欄中顯示",
+        ["SaveStateSaved"] = "已儲存",
+        ["SaveStateUnsaved"] = "未儲存",
+        ["SaveStateLastSaved"] = "上次儲存 {0}",
+        ["ZoomIn"] = "放大",
+        ["ZoomOut"] = "縮小",
+        ["ResetZoom"] = "重設縮放",
+        ["CmdZoomIn"] = "放大",
+        ["CmdZoomOut"] = "縮小",
+        ["CmdResetZoom"] = "重設縮放",
     };
 }

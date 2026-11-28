@@ -410,5 +410,14 @@ public static partial class LocaleTables
         ["TabCloseToTheRight"] = "Tabs rechts schließen",
         ["TabNotSavedYet"] = "Noch nicht als Datei gespeichert",
         ["TabShowInSidePane"] = "In der Seitenleiste anzeigen",
+        ["SaveStateSaved"] = "Gespeichert",
+        ["SaveStateUnsaved"] = "Nicht gespeichert",
+        ["SaveStateLastSaved"] = "Zuletzt gespeichert {0}",
+        ["ZoomIn"] = "Vergrößern",
+        ["ZoomOut"] = "Verkleinern",
+        ["ResetZoom"] = "Zoom zurücksetzen",
+        ["CmdZoomIn"] = "Vergrößern",
+        ["CmdZoomOut"] = "Verkleinern",
+        ["CmdResetZoom"] = "Zoom zurücksetzen",
     };
 }

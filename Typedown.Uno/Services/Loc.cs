@@ -51,6 +51,9 @@ public static class Loc
         ["Strikethrough"] = "Strikethrough", ["Highlight"] = "Highlight", ["Hyperlink"] = "Link", ["Image"] = "Image", ["ClearFormat"] = "Clear format",
         ["View"] = "View", ["NextTab"] = "Next tab", ["PreviousTab"] = "Previous tab", ["LastUsedTab"] = "Last used tab", ["FullScreen"] = "Full screen", ["CmdFullScreen"] = "Full screen", ["SourceCode"] = "Source code mode", ["FocusMode"] = "Focus mode", ["Typewriter"] = "Typewriter mode", ["ReadOnly"] = "Reading mode",
         ["HideDone"] = "Hide done items", ["HideDoneRun"] = "{0} hidden · Show",
+        // The editor's zoom (View > Zoom in and the status bar's buttons) and the status bar's save state.
+        ["ZoomIn"] = "Zoom in", ["ZoomOut"] = "Zoom out", ["ResetZoom"] = "Reset zoom", ["CmdZoomIn"] = "Zoom in", ["CmdZoomOut"] = "Zoom out", ["CmdResetZoom"] = "Reset zoom",
+        ["SaveStateSaved"] = "Saved", ["SaveStateUnsaved"] = "Not saved", ["SaveStateLastSaved"] = "Last saved {0}",
         ["SidePane"] = "Side pane", ["Theme"] = "Theme", ["ThemeSystem"] = "System", ["ThemeLight"] = "Light", ["ThemeDark"] = "Dark", ["ThemeBlack"] = "Black",
         ["Help"] = "Help", ["About"] = "About",
         ["Files"] = "Files", ["Outline"] = "Outline", ["Search"] = "Search", ["SearchPlaceholder"] = "Search in folder…", ["NoFolder"] = "No folder open",

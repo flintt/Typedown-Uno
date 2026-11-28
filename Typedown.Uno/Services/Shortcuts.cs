@@ -8,7 +8,7 @@ public enum ShortcutCommand
 {
     NewTab, NewWindow, Open, OpenFolder, QuickOpen, Save, SaveAs, ExportHtml, ExportPdf, Print, ShareHedgeDoc, UploadLocalImages, Settings, CloseTab, Exit,
     Undo, Redo, Find, FindNext, FindPrevious, Replace, SearchInFolder, SelectAll,
-    NextTab, PreviousTab, SidePane, ReadingMode, SourceCode, InsertImage, FullScreen,
+    NextTab, PreviousTab, SidePane, ReadingMode, SourceCode, InsertImage, FullScreen, ZoomIn, ZoomOut, ResetZoom,
 }
 
 /// <summary>A key binding: modifiers plus one key, stored and displayed as "Ctrl+Shift+S".</summary>
@@ -64,6 +64,8 @@ public sealed record Shortcut(bool Ctrl, bool Shift, bool Alt, string Key)
         {
             "," => (VirtualKey)188,
             "/" => (VirtualKey)191,
+            "=" => (VirtualKey)187,
+            "-" => (VirtualKey)189,
             "tab" => VirtualKey.Tab,
             "escape" => VirtualKey.Escape,
             "f3" => VirtualKey.F3,
@@ -118,6 +120,11 @@ public sealed class ShortcutMap
         [ShortcutCommand.SourceCode] = Shortcut.Parse("Ctrl+/"),
         [ShortcutCommand.InsertImage] = Shortcut.None,
         [ShortcutCommand.FullScreen] = Shortcut.Parse("F11"),
+        // The editor's zoom (its font size, Services.EditorZoom). Typedown's are Ctrl+Shift+= and the like, its Ctrl+= and
+        // Ctrl+- raising and lowering the heading level; here those keys are free, and a browser's zoom keys.
+        [ShortcutCommand.ZoomIn] = Shortcut.Parse("Ctrl+="),
+        [ShortcutCommand.ZoomOut] = Shortcut.Parse("Ctrl+-"),
+        [ShortcutCommand.ResetZoom] = Shortcut.Parse("Ctrl+0"),
     };
 
     /// <summary>Overrides only; the defaults stay implicit so a later default change reaches existing users.</summary>

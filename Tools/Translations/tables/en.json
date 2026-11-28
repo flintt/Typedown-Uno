@@ -402,5 +402,14 @@
   "TabCloseOthers": "Close others",
   "TabCloseToTheRight": "Close tabs to the right",
   "TabNotSavedYet": "Not saved to a file yet",
-  "TabShowInSidePane": "Show in side pane"
+  "TabShowInSidePane": "Show in side pane",
+  "SaveStateSaved": "Saved",
+  "SaveStateUnsaved": "Not saved",
+  "SaveStateLastSaved": "Last saved {0}",
+  "ZoomIn": "Zoom in",
+  "ZoomOut": "Zoom out",
+  "ResetZoom": "Reset zoom",
+  "CmdZoomIn": "Zoom in",
+  "CmdZoomOut": "Zoom out",
+  "CmdResetZoom": "Reset zoom"
 }

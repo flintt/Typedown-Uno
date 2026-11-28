@@ -410,5 +410,14 @@ public static partial class LocaleTables
         ["TabCloseToTheRight"] = "Cerrar pestañas a la derecha",
         ["TabNotSavedYet"] = "Aún no se ha guardado en un archivo",
         ["TabShowInSidePane"] = "Mostrar en el panel lateral",
+        ["SaveStateSaved"] = "Guardado",
+        ["SaveStateUnsaved"] = "Sin guardar",
+        ["SaveStateLastSaved"] = "Guardado por última vez {0}",
+        ["ZoomIn"] = "Acercar",
+        ["ZoomOut"] = "Alejar",
+        ["ResetZoom"] = "Restablecer zoom",
+        ["CmdZoomIn"] = "Acercar",
+        ["CmdZoomOut"] = "Alejar",
+        ["CmdResetZoom"] = "Restablecer zoom",
     };
 }
