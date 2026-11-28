@@ -97,6 +97,52 @@ public static class AutoBackup
         }
     }
 
+    /// <summary>
+    /// Where the versions a reload did not keep are put (KeepCopyAsync): kept, not cleared by a save as a document's backup
+    /// is (Typedown's Backup\Kept).
+    /// </summary>
+    public static string KeptFolder => Path.Combine(CursorMemory.DataFolder, "Backup", "Kept");
+
+    // Kept copies past this many go, the oldest first: the folder is not left to grow without end.
+    private const int KeptLimit = 200;
+
+    /// <summary>The name of a kept copy: the file's, the moment, whose version it is ("notes 2026-11-28 143200 unsaved.md").</summary>
+    public static string KeptCopyName(string? sourcePath, DateTime time, string label)
+    {
+        var name = Path.GetFileNameWithoutExtension(sourcePath ?? "");
+        var extension = Path.GetExtension(sourcePath ?? "");
+        if (string.IsNullOrWhiteSpace(name)) name = "untitled";
+        if (string.IsNullOrEmpty(extension)) extension = ".md";
+        return $"{name} {time:yyyy-MM-dd HHmmss} {label}{extension}";
+    }
+
+    /// <summary>
+    /// A copy of one version of a document, kept for good, as Typedown's AutoBackup.KeepCopy: a file changed on disk while
+    /// it had unsaved changes, reloaded with no question - the reader's version. The copy's path, or null when it could
+    /// not be written.
+    /// </summary>
+    public static async Task<string?> KeepCopyAsync(string? sourcePath, string text, string label)
+    {
+        try
+        {
+            Directory.CreateDirectory(KeptFolder);
+            var now = DateTime.Now;
+            var file = Path.Combine(KeptFolder, KeptCopyName(sourcePath, now, label));
+            for (var i = 2; File.Exists(file); i++)
+                file = Path.Combine(KeptFolder, Path.GetFileNameWithoutExtension(KeptCopyName(sourcePath, now, label)) + $" ({i})" + Path.GetExtension(file));
+            await SafeFile.WriteAllTextAtomicAsync(file, text, SafeFile.Utf8NoBom);
+            var kept = new DirectoryInfo(KeptFolder).GetFiles();
+            if (kept.Length > KeptLimit)
+                foreach (var old in kept.OrderBy(f => f.LastWriteTimeUtc).Take(kept.Length - KeptLimit))
+                    old.Delete();
+            return file;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     private static string LegacyUntitledPath => Path.Combine(BackupFolder, $"{SafeFile.Hash(""):x}_");
 
     /// <summary>The old build had one shared empty-path backup. The first new untitled document claims it.</summary>

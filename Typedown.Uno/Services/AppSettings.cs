@@ -211,10 +211,19 @@ public sealed class AppSettings : INotifyPropertyChanged
     public bool OpenFilesInNewTab { get => openFilesInNewTab; set => Set(ref openFilesInNewTab, value); }
 
     private bool autoReload;
-    /// <summary>Reload a document changed on disk even when it has unsaved changes (no prompt).</summary>
+    /// <summary>
+    /// Settings > General > "Reload a file changed on disk even with unsaved changes" - Typedown's
+    /// ReloadUnsavedWithoutAsking, under this name as settings files have it: with <see cref="AskBeforeReload"/> off, a file
+    /// changed on disk is loaded with no question even over changes of the reader's own, kept as a copy (Backup/Kept) and
+    /// one undo step back. Off by default; with the asking on it does nothing.
+    /// </summary>
     public bool AutoReload { get => autoReload; set => Set(ref autoReload, value); }
 
     private bool askBeforeReload = true;
+    /// <summary>
+    /// A file changed on disk while it has unsaved changes here is asked about (Reload or Keep mine). Off: still asked,
+    /// unless <see cref="AutoReload"/> is on. A document with nothing unsaved is reloaded with nothing asked either way.
+    /// </summary>
     public bool AskBeforeReload { get => askBeforeReload; set => Set(ref askBeforeReload, value); }
 
     private bool statusBarOpen = true;

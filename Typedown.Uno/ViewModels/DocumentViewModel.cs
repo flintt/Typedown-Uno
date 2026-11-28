@@ -793,14 +793,26 @@ public sealed partial class DocumentViewModel : INotifyPropertyChanged, IDisposa
                 await AskAboutPutBackAsync(path, documentId, text, diskHash, putBack);
                 return;
             }
-            if (Saved || settings.AutoReload)
+            if (Saved)
             {
                 await ApplyDiskTextAsync(text);
                 return;
             }
-            if (!settings.AskBeforeReload)
+            // Settings > General > "Reload a file changed on disk even with unsaved changes" (AutoReload, its old name kept
+            // in settings files; off by default; read only with "Ask before reloading" off), as Typedown's
+            // ReloadUnsavedWithoutAsking (PR #5, 3b527bd38): the disk's version goes in with no question over the reader's
+            // changes too, which are kept as a copy (Backup/Kept) and one undo step back. Off, or with the asking on, a
+            // document with changes of the reader's own is asked about.
+            if (!settings.AskBeforeReload && settings.AutoReload)
             {
-                DiskHash = diskHash; // keep the unsaved buffer and stop asking about this revision
+                await FlushContentAsync();
+                if (DocumentId != documentId || !string.Equals(FilePath, path, StringComparison.Ordinal)) return;
+                var kept = await AutoBackup.KeepCopyAsync(path, Markdown, "unsaved");
+                Services.Log.Write(kept != null
+                    ? $"external change: '{Path.GetFileName(path)}' reloaded without a question; the changes here kept as '{Path.GetFileName(kept)}' and one undo step back"
+                    : $"external change: '{Path.GetFileName(path)}' reloaded without a question; the changes here one undo step back (no copy could be written)");
+                if (DocumentId != documentId || !string.Equals(FilePath, path, StringComparison.Ordinal)) return;
+                await ApplyDiskTextKeepingHistoryAsync(text);
                 return;
             }
             var reload = await ui.ConfirmAsync(Loc.Get("FileChanged"), Loc.Format("ReloadPrompt", FileName), Loc.Get("Reload"), Loc.Get("KeepMine"));

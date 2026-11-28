@@ -132,8 +132,16 @@ public sealed partial class SettingsDialog : ContentDialog
         Section("FilesSection");
         Toggle("AutoSave", settings.AutoSave, v => settings.AutoSave = v);
         Toggle("RememberPosition", settings.RememberPosition, v => settings.RememberPosition = v);
-        Toggle("AutoReload", settings.AutoReload, v => settings.AutoReload = v, "AutoReloadDescription");
-        Toggle("AskBeforeReload", settings.AskBeforeReload, v => settings.AskBeforeReload = v);
+        // "Reload even with unsaved changes" there only with "Ask before reloading" off: with the asking on it does nothing,
+        // and shown it said it might (Typedown PR #5's review, 3b527bd38).
+        FrameworkElement? reloadUnsaved = null;
+        Toggle("AskBeforeReload", settings.AskBeforeReload, v =>
+        {
+            settings.AskBeforeReload = v;
+            if (reloadUnsaved != null) reloadUnsaved.Visibility = v ? Visibility.Collapsed : Visibility.Visible;
+        });
+        reloadUnsaved = Toggle("ReloadUnsavedWithoutAsking", settings.AutoReload, v => settings.AutoReload = v, "ReloadUnsavedWithoutAskingDescription");
+        reloadUnsaved.Visibility = settings.AskBeforeReload ? Visibility.Collapsed : Visibility.Visible;
         Toggle("OpenFolderAfterExport", settings.OpenFolderAfterExport, v => settings.OpenFolderAfterExport = v);
 
         Section("Editor");
@@ -242,11 +250,13 @@ public sealed partial class SettingsDialog : ContentDialog
 
     private void Add(FrameworkElement row) => sections[currentSection].Add(row);
 
-    private void Toggle(string key, bool value, Action<bool> set, string? descriptionKey = null)
+    private FrameworkElement Toggle(string key, bool value, Action<bool> set, string? descriptionKey = null)
     {
         var toggle = new ToggleSwitch { IsOn = value, OnContent = "", OffContent = "", MinWidth = 0 };
         toggle.Toggled += (_, _) => { if (!loading) set(toggle.IsOn); };
-        Add(Row(key, toggle, descriptionKey));
+        var row = Row(key, toggle, descriptionKey);
+        Add(row);
+        return row;
     }
 
     private void Combo(string key, IEnumerable<string> items, int selected, Action<int> set)

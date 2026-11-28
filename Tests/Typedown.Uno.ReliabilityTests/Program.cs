@@ -523,6 +523,19 @@ try
         && RecentTime.Format(new DateTime(2026, 10, 1, 9, 30, 0), savedNow, System.Globalization.CultureInfo.GetCultureInfo("de")) == "01.10.2026",
         "last saved: before the week, the date in the language's form");
 
+    // A file changed on disk reloaded over unsaved changes (Settings > General, with the asking off): the changes kept as a
+    // copy in Backup/Kept, named by the file, the moment and whose version, a second one beside it, never over it.
+    Check(AutoBackup.KeptCopyName("/x/notes.md", new DateTime(2026, 11, 28, 14, 32, 5), "unsaved") == "notes 2026-11-28 143205 unsaved.md"
+        && AutoBackup.KeptCopyName(null, new DateTime(2026, 11, 28, 14, 32, 5), "unsaved") == "untitled 2026-11-28 143205 unsaved.md",
+        "kept copy: named by the file, the moment and whose version (untitled for none)");
+    var keptFile = Path.Combine(root, "kept-source.md");
+    var keptOne = await AutoBackup.KeepCopyAsync(keptFile, "mine 中文", "unsaved");
+    var keptTwo = await AutoBackup.KeepCopyAsync(keptFile, "mine again", "unsaved");
+    Check(keptOne != null && keptTwo != null && keptOne != keptTwo && Path.GetDirectoryName(keptOne) == AutoBackup.KeptFolder
+        && File.ReadAllText(keptOne) == "mine 中文" && File.ReadAllText(keptTwo) == "mine again",
+        "kept copy: written in Backup/Kept as it was, a second one beside the first");
+    Check(AutoBackup.KeptFolder.StartsWith(root), "kept copy: in the app's data folder");
+
     // The theme designer through a loopback address (a Snap or Flatpak browser may not read ~/.local/share): the page
     // at the address given, nothing without the random token in the path, and the newest page under its name.
     using (var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) })
