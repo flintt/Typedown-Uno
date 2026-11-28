@@ -166,6 +166,12 @@ public sealed class AppSettings : INotifyPropertyChanged
     private bool tableAlignColumns = true;
     [EditorOption] public bool TableAlignColumns { get => tableAlignColumns; set => Set(ref tableAlignColumns, value); }
 
+    // A <details> block with its <summary> and the Markdown in it shown and edited as one block, opened and closed in
+    // place (Typedown 82d086cc7, its issue #1). Off: as CommonMark has it, an HTML block, the Markdown after it on its
+    // own. On by default, as in Typedown.
+    private bool detailsBlocks = true;
+    [EditorOption] public bool DetailsBlocks { get => detailsBlocks; set => Set(ref detailsBlocks, value); }
+
     private string customCss = "";
     [EditorOption] public string CustomCss { get => customCss; set => Set(ref customCss, value); }
 

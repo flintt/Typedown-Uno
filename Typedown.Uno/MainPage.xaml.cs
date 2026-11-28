@@ -1431,6 +1431,18 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
         paragraph.Items.Add(Item("Quote", async () => await Post("UpdateParagraph", "blockquote")));
         paragraph.Items.Add(Item("QuoteIncrease", async () => await Post("UpdateParagraph", "blockquote-increase")));
         paragraph.Items.Add(Item("QuoteDecrease", async () => await Post("UpdateParagraph", "blockquote-decrease")));
+        // Wraps the paragraph in a <details> block or takes one apart (the page's handleDetailsMenu); there while
+        // foldable <details> blocks are on, as in Typedown (b7f61fff1).
+        var detailsItem = Item("DetailsBlock", async () => await Post("UpdateParagraph", "details"));
+        void ShowDetailsItem() => detailsItem.Visibility = settings.DetailsBlocks ? Visibility.Visible : Visibility.Collapsed;
+        ShowDetailsItem();
+        void OnDetailsBlocksChanged(object? _, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(AppSettings.DetailsBlocks)) DispatcherQueue.TryEnqueue(ShowDetailsItem);
+        }
+        settings.PropertyChanged += OnDetailsBlocksChanged;
+        menuToggleHandlers.Add(OnDetailsBlocksChanged);
+        paragraph.Items.Add(detailsItem);
         paragraph.Items.Add(new MenuFlyoutSeparator());
         paragraph.Items.Add(Item("OrderedList", async () => await Post("UpdateParagraph", "ol-order")));
         paragraph.Items.Add(Item("UnorderedList", async () => await Post("UpdateParagraph", "ul-bullet")));
@@ -2699,6 +2711,8 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
                 case nameof(AppSettings.StatusBarOpen): ApplyStatusBar(); break;
                 case nameof(AppSettings.ReadOnly): ApplyReadOnlyBadge(); UpdateTitle(); break;
                 case nameof(AppSettings.WordCountMethod): lastTocJson = null; break;
+                // Read by the page as it parses: the document shown drawn again under it (one in another tab, as shown).
+                case nameof(AppSettings.DetailsBlocks): _ = document?.RedrawAsync(); break;
                 case nameof(AppSettings.RecentFiles): FillRecent(); if (homeVisible) _ = RefreshHomeAsync(); break;
                 case nameof(AppSettings.RecentFolders): FillRecentFolders(); if (homeVisible) _ = RefreshHomeAsync(); break;
                 case nameof(AppSettings.FavoritePaths): FillFavorites(); RefreshFavoritesPane(); if (homeVisible) _ = RefreshHomeAsync(); break;

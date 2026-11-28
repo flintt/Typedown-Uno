@@ -126,6 +126,7 @@ public sealed partial class SettingsDialog : ContentDialog
         Toggle("TableAlign", settings.TableAlignColumns, v => settings.TableAlignColumns = v);
         Toggle("LooseList", settings.PreferLooseListItem, v => settings.PreferLooseListItem = v);
         Toggle("TrimCodeBlock", settings.TrimUnnecessaryCodeBlockEmptyLines, v => settings.TrimUnnecessaryCodeBlockEmptyLines = v);
+        Toggle("DetailsBlocks", settings.DetailsBlocks, v => settings.DetailsBlocks = v, "DetailsBlocksDescription");
         Toggle("ParagraphMarker", settings.ShowParagraphMarker, v => settings.ShowParagraphMarker = v);
         Toggle("ShowBlankLines", settings.ShowBlankLines, v => settings.ShowBlankLines = v);
         Toggle("ShowMarkdownMarks", settings.ShowMarkdownMarks, v => settings.ShowMarkdownMarks = v);

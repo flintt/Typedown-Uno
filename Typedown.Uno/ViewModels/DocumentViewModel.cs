@@ -835,6 +835,27 @@ public sealed partial class DocumentViewModel : INotifyPropertyChanged, IDisposa
         await WriteAsync(path);
     }
 
+    /// <summary>
+    /// The document drawn again from its text, as it is: for an option the page only reads as it parses a document
+    /// (foldable &lt;details&gt; blocks). Typedown's settings page rebuilds the editor page on the way back; Uno's
+    /// settings are a dialog over it. Nothing changes in the text, its history or its saved state.
+    /// </summary>
+    public async Task RedrawAsync()
+    {
+        if (!EditorReady || !FileLoaded) return;
+        if (!await FlushContentAsync()) return;
+        applyingHistory = true;
+        try
+        {
+            await transport.PostMessage("SetMarkdown", new { text = Markdown, cursor = Cursor, basePath = BasePath, loadId = ++LoadId });
+            ConfirmedLoadId = LoadId;
+        }
+        finally
+        {
+            applyingHistory = false;
+        }
+    }
+
     // As ApplyDiskTextAsync, but the text before stays in the undo history (a reload resets it).
     private async Task ApplyDiskTextKeepingHistoryAsync(string text)
     {
