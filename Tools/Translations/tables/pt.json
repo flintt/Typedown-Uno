@@ -398,5 +398,9 @@
   "QuickOpen": "Abertura rápida…",
   "CmdQuickOpen": "Abertura rápida",
   "QuickOpenPlaceholder": "Digite parte do nome do arquivo",
-  "QuickOpenNone": "Nenhum arquivo encontrado"
+  "QuickOpenNone": "Nenhum arquivo encontrado",
+  "TabCloseOthers": "Fechar as outras",
+  "TabCloseToTheRight": "Fechar guias à direita",
+  "TabNotSavedYet": "Ainda não salvo em um arquivo",
+  "TabShowInSidePane": "Mostrar no painel lateral"
 }

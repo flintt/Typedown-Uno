@@ -406,5 +406,9 @@ public static partial class LocaleTables
         ["CmdQuickOpen"] = "빠른 열기",
         ["QuickOpenPlaceholder"] = "파일 이름의 일부를 입력하세요",
         ["QuickOpenNone"] = "파일을 찾을 수 없습니다",
+        ["TabCloseOthers"] = "다른 탭 닫기",
+        ["TabCloseToTheRight"] = "오른쪽 탭 닫기",
+        ["TabNotSavedYet"] = "아직 파일로 저장되지 않음",
+        ["TabShowInSidePane"] = "사이드 패널에 표시",
     };
 }

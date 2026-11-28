@@ -406,5 +406,9 @@ public static partial class LocaleTables
         ["CmdQuickOpen"] = "Schnell öffnen",
         ["QuickOpenPlaceholder"] = "Teil eines Dateinamens eingeben",
         ["QuickOpenNone"] = "Keine Datei gefunden",
+        ["TabCloseOthers"] = "Andere schließen",
+        ["TabCloseToTheRight"] = "Tabs rechts schließen",
+        ["TabNotSavedYet"] = "Noch nicht als Datei gespeichert",
+        ["TabShowInSidePane"] = "In der Seitenleiste anzeigen",
     };
 }

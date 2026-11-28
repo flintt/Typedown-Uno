@@ -398,5 +398,9 @@
   "QuickOpen": "快速開啟…",
   "CmdQuickOpen": "快速開啟",
   "QuickOpenPlaceholder": "輸入檔案名稱的一部分",
-  "QuickOpenNone": "找不到檔案"
+  "QuickOpenNone": "找不到檔案",
+  "TabCloseOthers": "關閉其他",
+  "TabCloseToTheRight": "關閉右側分頁",
+  "TabNotSavedYet": "尚未儲存為檔案",
+  "TabShowInSidePane": "在側邊欄中顯示"
 }

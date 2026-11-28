@@ -5,8 +5,19 @@
       xmlns:vm="using:Typedown.Uno.ViewModels"
       Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
   <Page.Resources>
+    <!-- A tab's right-click menu, as Typedown's DocumentTabBar: closing it or others, then its file (none for an untitled
+         document, which says why) and the favourites. The items are told apart by Tag and named as it opens
+         (OnTabContextFlyoutOpening). -->
     <MenuFlyout x:Key="TabContextFlyout" Opening="OnTabContextFlyoutOpening">
-      <MenuFlyoutItem x:Name="TabFavoriteMenuItem" Click="OnTabFavoriteClick"/>
+      <MenuFlyoutItem Tag="Close" Click="OnTabCloseClick"/>
+      <MenuFlyoutItem Tag="CloseOthers" Click="OnTabCloseOthersClick"/>
+      <MenuFlyoutItem Tag="CloseToTheRight" Click="OnTabCloseToTheRightClick"/>
+      <MenuFlyoutSeparator/>
+      <MenuFlyoutItem Tag="NotOnDisk" IsEnabled="False"/>
+      <MenuFlyoutItem Tag="Favorite" Click="OnTabFavoriteClick"/>
+      <MenuFlyoutItem Tag="OpenLocation" Click="OnTabOpenLocationClick"/>
+      <MenuFlyoutItem Tag="CopyPath" Click="OnTabCopyPathClick"/>
+      <MenuFlyoutItem Tag="ShowInSidePane" Click="OnTabShowInSidePaneClick"/>
     </MenuFlyout>
     <DataTemplate x:Key="FolderItemTemplate" x:DataType="vm:FolderItem">
       <TreeViewItem ItemsSource="{x:Bind Children}" IsExpanded="{x:Bind IsExpanded, Mode=TwoWay}">

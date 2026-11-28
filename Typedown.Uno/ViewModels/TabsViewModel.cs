@@ -222,6 +222,35 @@ public sealed class TabsViewModel : INotifyPropertyChanged
         return true;
     }
 
+    /// <summary>The tab menu's Close others: every tab but <paramref name="keep"/>. False when a question about saving was cancelled.</summary>
+    public Task<bool> CloseOthersAsync(DocumentTab keep) => CloseManyAsync(Tabs.Where(t => t != keep).ToList(), keep);
+
+    /// <summary>The tab menu's Close tabs to the right: those after <paramref name="tab"/> in the strip.</summary>
+    public Task<bool> CloseToTheRightAsync(DocumentTab tab) =>
+        Tabs.Contains(tab) ? CloseManyAsync(Tabs.Skip(Tabs.IndexOf(tab) + 1).ToList(), tab) : Task.FromResult(false);
+
+    // As Typedown's TabsViewModel.CloseMany: tabs in the background with nothing unsaved go at once, not shown one by one
+    // to be asked about nothing; the others each the way the x closes one (CloseTabAsync: shown, asked about saving), and
+    // a question cancelled stops the rest. The tab the menu was opened on is shown after.
+    private async Task<bool> CloseManyAsync(List<DocumentTab> closing, DocumentTab keep)
+    {
+        if (RestoringSession || transitionPending || !Tabs.Contains(keep)) return false;
+        foreach (var tab in closing.Where(t => t != ActiveTab && t != keep && !t.IsDirty && t.Saved).ToList())
+        {
+            if (!Tabs.Contains(tab) || tab == ActiveTab) continue;
+            if (tab.FilePath == null) AutoBackup.Delete(null, tab.DocumentId);
+            Tabs.Remove(tab);
+            if (previousTab == tab) previousTab = null;
+        }
+        foreach (var tab in closing)
+        {
+            if (!Tabs.Contains(tab) || tab == keep) continue;
+            if (!await CloseTabAsync(tab)) return false;
+        }
+        if (Tabs.Contains(keep) && keep != ActiveTab) await SwitchToAsync(keep);
+        return true;
+    }
+
     /// <summary>Save prompt for every dirty tab; false when the user cancelled.</summary>
     public async Task<bool> AskToSaveAllAsync()
     {

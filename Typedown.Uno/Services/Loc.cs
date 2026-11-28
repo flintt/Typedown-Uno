@@ -22,6 +22,8 @@ public static class Loc
         ["GoTo"] = "Go to",
         ["File"] = "File", ["New"] = "New", ["NewTab"] = "New tab", ["Open"] = "Open…", ["OpenFolder"] = "Open folder…", ["Recent"] = "Open recent",
         ["RecentFolders"] = "Recent folders", ["ParentFolder"] = "Parent folder", ["OpenAsRoot"] = "Open as sidebar root",
+        // A tab's right-click menu (MainPage.OnTabContextFlyoutOpening).
+        ["TabCloseOthers"] = "Close others", ["TabCloseToTheRight"] = "Close tabs to the right", ["TabNotSavedYet"] = "Not saved to a file yet", ["TabShowInSidePane"] = "Show in side pane",
         ["Favorites"] = "Favorites", ["AddFavorite"] = "Add to favorites", ["RemoveFavorite"] = "Remove from favorites", ["ClearFavorites"] = "Clear favorites", ["RevealCurrentFile"] = "Show current file in folder",
         ["NoRecent"] = "(none)", ["ClearRecent"] = "Clear list", ["Save"] = "Save", ["SaveAs"] = "Save as…", ["ExportHtml"] = "Export HTML…",
         ["Home"] = "Home", ["HomeOnEmptyTab"] = "Show Home in an empty tab", ["HomeRecentFiles"] = "Recent files",

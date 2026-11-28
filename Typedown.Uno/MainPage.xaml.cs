@@ -2294,18 +2294,80 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
     {
         if (sender is not MenuFlyout flyout) return;
         contextMenuTab = (flyout.Target as FrameworkElement)?.DataContext as DocumentTab;
-        var path = contextMenuTab?.FilePath;
+        var path = TabPath(contextMenuTab);
+        var all = tabs?.Tabs;
+        var index = contextMenuTab == null || all == null ? -1 : all.IndexOf(contextMenuTab);
         var favorite = path != null && settings.IsFavorite(path);
-        if (flyout.Items.FirstOrDefault() is MenuFlyoutItem item)
+        foreach (var item in flyout.Items.OfType<MenuFlyoutItem>())
         {
-            item.Text = Loc.Get(favorite ? "RemoveFavorite" : "AddFavorite");
-            item.IsEnabled = path != null;
+            switch (item.Tag as string)
+            {
+                case "Close": item.Text = Loc.Get("Close"); item.IsEnabled = index >= 0; break;
+                case "CloseOthers": item.Text = Loc.Get("TabCloseOthers"); item.IsEnabled = index >= 0 && all!.Count > 1; break;
+                case "CloseToTheRight": item.Text = Loc.Get("TabCloseToTheRight"); item.IsEnabled = index >= 0 && index < all!.Count - 1; break;
+                // Why the file's items are off for a document not saved yet (Typedown's menu report M12).
+                case "NotOnDisk": item.Text = Loc.Get("TabNotSavedYet"); item.Visibility = path == null ? Visibility.Visible : Visibility.Collapsed; break;
+                case "Favorite": item.Text = Loc.Get(favorite ? "RemoveFavorite" : "AddFavorite"); item.IsEnabled = path != null; break;
+                case "OpenLocation": item.Text = Loc.Get("RevealInFileManager"); item.IsEnabled = path != null; break;
+                case "CopyPath": item.Text = Loc.Get("CopyPath"); item.IsEnabled = path != null; break;
+                case "ShowInSidePane": item.Text = Loc.Get("TabShowInSidePane"); item.IsEnabled = path != null; break;
+            }
         }
+    }
+
+    // The tab's file: the live document's for the tab shown (saved as just now), the tab's own for another.
+    private string? TabPath(DocumentTab? tab) => tab == null ? null : tab == tabs?.ActiveTab ? document?.FilePath : tab.FilePath;
+
+    // The closes go the way the x's does (TabsViewModel.CloseTabAsync: shown, asked about saving); a cancelled question
+    // stops the rest.
+    private async void OnTabCloseClick(object sender, RoutedEventArgs e)
+    {
+        if (contextMenuTab is { } tab && tabs != null) await tabs.CloseTabAsync(tab);
+    }
+
+    private async void OnTabCloseOthersClick(object sender, RoutedEventArgs e)
+    {
+        if (contextMenuTab is not { } tab || tabs == null) return;
+        var before = tabs.Tabs.Count;
+        var done = await tabs.CloseOthersAsync(tab);
+        Services.Log.Write($"tab menu: close others - {before - tabs.Tabs.Count} of {before - 1} closed{(done ? "" : ", a question cancelled")}");
+    }
+
+    private async void OnTabCloseToTheRightClick(object sender, RoutedEventArgs e)
+    {
+        if (contextMenuTab is not { } tab || tabs == null) return;
+        var before = tabs.Tabs.Count;
+        var done = await tabs.CloseToTheRightAsync(tab);
+        Services.Log.Write($"tab menu: close tabs to the right - {before - tabs.Tabs.Count} closed{(done ? "" : ", a question cancelled")}");
     }
 
     private void OnTabFavoriteClick(object sender, RoutedEventArgs e)
     {
-        if (contextMenuTab?.FilePath is { } path) settings.ToggleFavorite(path);
+        if (TabPath(contextMenuTab) is { } path) settings.ToggleFavorite(path);
+    }
+
+    private void OnTabOpenLocationClick(object sender, RoutedEventArgs e)
+    {
+        if (TabPath(contextMenuTab) is { } path) OpenContainingFolder(path);
+    }
+
+    private void OnTabCopyPathClick(object sender, RoutedEventArgs e)
+    {
+        if (TabPath(contextMenuTab) is not { } path) return;
+        var package = new DataPackage();
+        package.SetText(path);
+        try { Clipboard.SetContent(package); } catch (Exception ex) { Services.Log.Error("tab menu: copy path", ex); }
+    }
+
+    // The tab shown first, then its file found in the side pane's tree, as the pane's "show the current file" button does.
+    private async void OnTabShowInSidePaneClick(object sender, RoutedEventArgs e)
+    {
+        if (contextMenuTab is not { } tab || TabPath(tab) == null || tabs == null) return;
+        if (tab != tabs.ActiveTab) await tabs.SwitchToAsync(tab);
+        if (tab != tabs.ActiveTab) return;
+        settings.SidePaneOpen = true;
+        if (SideNav.MenuItems.Count > 0) SideNav.SelectedItem = SideNav.MenuItems[0];
+        OnRevealCurrentFileClick(this, new RoutedEventArgs());
     }
 
     private async void OnAddTabClick(TabView sender, object args)

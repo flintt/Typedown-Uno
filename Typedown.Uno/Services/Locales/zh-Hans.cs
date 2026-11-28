@@ -406,5 +406,9 @@ public static partial class LocaleTables
         ["CmdQuickOpen"] = "快速打开",
         ["QuickOpenPlaceholder"] = "输入文件名的一部分",
         ["QuickOpenNone"] = "没有找到文件",
+        ["TabCloseOthers"] = "关闭其他",
+        ["TabCloseToTheRight"] = "关闭右侧标签页",
+        ["TabNotSavedYet"] = "还没有保存为文件",
+        ["TabShowInSidePane"] = "在侧边栏中显示",
     };
 }

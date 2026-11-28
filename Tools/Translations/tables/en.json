@@ -398,5 +398,9 @@
   "QuickOpen": "Quick open…",
   "CmdQuickOpen": "Quick open",
   "QuickOpenPlaceholder": "Type part of a file name",
-  "QuickOpenNone": "No file found"
+  "QuickOpenNone": "No file found",
+  "TabCloseOthers": "Close others",
+  "TabCloseToTheRight": "Close tabs to the right",
+  "TabNotSavedYet": "Not saved to a file yet",
+  "TabShowInSidePane": "Show in side pane"
 }
