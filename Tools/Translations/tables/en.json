@@ -73,6 +73,8 @@
   "FocusMode": "Focus mode",
   "Typewriter": "Typewriter mode",
   "ReadOnly": "Reading mode",
+  "HideDone": "Hide done items",
+  "HideDoneRun": "{0} hidden · Show",
   "SidePane": "Side pane",
   "Theme": "Theme",
   "ThemeSystem": "System",

@@ -80,6 +80,8 @@ public static partial class LocaleTables
         ["FocusMode"] = "Mode concentration",
         ["Typewriter"] = "Mode machine à écrire",
         ["ReadOnly"] = "Mode lecture",
+        ["HideDone"] = "Masquer les éléments terminés",
+        ["HideDoneRun"] = "{0} masqué(s) · Afficher",
         ["SidePane"] = "Volet latéral",
         ["Theme"] = "Thème",
         ["ThemeSystem"] = "Système",

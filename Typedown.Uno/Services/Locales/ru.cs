@@ -80,6 +80,8 @@ public static partial class LocaleTables
         ["FocusMode"] = "Режим фокуса",
         ["Typewriter"] = "Режим пишущей машинки",
         ["ReadOnly"] = "Режим чтения",
+        ["HideDone"] = "Скрывать выполненное",
+        ["HideDoneRun"] = "Скрыто: {0} · Показать",
         ["SidePane"] = "Боковая панель",
         ["Theme"] = "Тема",
         ["ThemeSystem"] = "Системная",

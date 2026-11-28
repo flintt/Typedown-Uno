@@ -166,6 +166,12 @@ public sealed class AppSettings : INotifyPropertyChanged
     private bool tableAlignColumns = true;
     [EditorOption] public bool TableAlignColumns { get => tableAlignColumns; set => Set(ref tableAlignColumns, value); }
 
+    // View > Hide Done Items: list items and paragraphs struck through whole, and ticked tasks, folded away in reading
+    // mode and the visual editor, each run of them one line that opens it (the page's services/hideDone.ts; Typedown
+    // 054ca812e, f222f6fce). Only what is shown; the text, exports and copies are not touched. Off by default.
+    private bool hideDone;
+    [EditorOption] public bool HideDone { get => hideDone; set => Set(ref hideDone, value); }
+
     // A <details> block with its <summary> and the Markdown in it shown and edited as one block, opened and closed in
     // place (Typedown 82d086cc7, its issue #1). Off: as CommonMark has it, an HTML block, the Markdown after it on its
     // own. On by default, as in Typedown.

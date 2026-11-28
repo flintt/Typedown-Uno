@@ -546,6 +546,7 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
             document!.EditorReady = true;
             var options = settings.EditorOptions();
             options["themeCss"] = Services.ThemeFiles.Read(settings.CustomTheme);
+            options["hideDoneLabel"] = Loc.Get("HideDoneRun"); // a run of done items folded: "{0} hidden · Show"
             foreach (var (key, value) in JsonSerializer.SerializeToNode(document.GetLoadPayload(), EditorTransport.JsonOptions)!.AsObject())
                 options[key] = value?.DeepClone();
             return (object?)options;
@@ -945,6 +946,10 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
                     }
                     catch (Exception ex) { Services.Log.Write($"vim {command}: {ex.Message}"); }
                 });
+                break;
+            case "HideDoneLog":
+                // View > Hide Done Items: its folds changing and a scroll to keep the caret's line (services/hideDone.ts).
+                Services.Log.Write($"hide done: {args?["what"]}");
                 break;
             case "PageError":
                 // A script error in the editor page (uno-bridge.js forwards them): one that unmounts the editor leaves the
@@ -1493,6 +1498,9 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
         view.Items.Add(focusItem);
         view.Items.Add(typewriterItem);
         view.Items.Add(Toggle("ReadOnly", () => settings.ReadOnly, v => settings.ReadOnly = v, ShortcutCommand.ReadingMode));
+        // What is struck through whole and the ticked tasks folded away, in reading mode and the visual editor - one
+        // switch for both, as in Typedown (the page's services/hideDone.ts).
+        view.Items.Add(Toggle("HideDone", () => settings.HideDone, v => settings.HideDone = v));
         view.Items.Add(new MenuFlyoutSeparator());
         view.Items.Add(Toggle("SidePane", () => settings.SidePaneOpen, v => settings.SidePaneOpen = v, ShortcutCommand.SidePane));
         view.Items.Add(Toggle("StatusBar", () => settings.StatusBarOpen, v => settings.StatusBarOpen = v));
@@ -2717,7 +2725,10 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
                 case nameof(AppSettings.RecentFolders): FillRecentFolders(); if (homeVisible) _ = RefreshHomeAsync(); break;
                 case nameof(AppSettings.FavoritePaths): FillFavorites(); RefreshFavoritesPane(); if (homeVisible) _ = RefreshHomeAsync(); break;
                 case nameof(AppSettings.FavoritesExpanded): UpdateFavoritesPane(); break;
-                case nameof(AppSettings.Language): Loc.Apply(settings.Language); ApplyStrings(); BuildMenus(); UpdateTitle(); _ = PostContextMenuStrings(); _ = RefreshHomeAsync(); break;
+                case nameof(AppSettings.Language):
+                    Loc.Apply(settings.Language); ApplyStrings(); BuildMenus(); UpdateTitle(); _ = PostContextMenuStrings(); _ = RefreshHomeAsync();
+                    _ = Post("SettingsChanged", new Dictionary<string, object?> { ["hideDoneLabel"] = Loc.Get("HideDoneRun") });
+                    break;
                 case nameof(AppSettings.Shortcuts): BuildMenus(); _ = PostShortcutMap(); break;
             }
         });

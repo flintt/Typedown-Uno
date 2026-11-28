@@ -73,6 +73,8 @@
   "FocusMode": "집중 모드",
   "Typewriter": "타자기 모드",
   "ReadOnly": "읽기 모드",
+  "HideDone": "완료된 항목 숨기기",
+  "HideDoneRun": "{0}개 숨김 · 표시",
   "SidePane": "사이드 패널",
   "Theme": "테마",
   "ThemeSystem": "시스템",

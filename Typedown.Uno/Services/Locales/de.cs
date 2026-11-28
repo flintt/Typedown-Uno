@@ -80,6 +80,8 @@ public static partial class LocaleTables
         ["FocusMode"] = "Fokusmodus",
         ["Typewriter"] = "Schreibmaschinenmodus",
         ["ReadOnly"] = "Lesemodus",
+        ["HideDone"] = "Erledigtes ausblenden",
+        ["HideDoneRun"] = "{0} ausgeblendet · Anzeigen",
         ["SidePane"] = "Seitenleiste",
         ["Theme"] = "Design",
         ["ThemeSystem"] = "System",

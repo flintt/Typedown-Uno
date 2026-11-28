@@ -73,6 +73,8 @@
   "FocusMode": "フォーカスモード",
   "Typewriter": "タイプライターモード",
   "ReadOnly": "読み取りモード",
+  "HideDone": "完了・取り消し線の項目を隠す",
+  "HideDoneRun": "{0} 件を非表示 · 表示",
   "SidePane": "サイドパネル",
   "Theme": "テーマ",
   "ThemeSystem": "システム",

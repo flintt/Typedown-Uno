@@ -80,6 +80,8 @@ public static partial class LocaleTables
         ["FocusMode"] = "专注模式",
         ["Typewriter"] = "打字机模式",
         ["ReadOnly"] = "阅读模式",
+        ["HideDone"] = "隐藏已完成项",
+        ["HideDoneRun"] = "已隐藏 {0} 项 · 显示",
         ["SidePane"] = "侧边栏",
         ["Theme"] = "主题",
         ["ThemeSystem"] = "跟随系统",
