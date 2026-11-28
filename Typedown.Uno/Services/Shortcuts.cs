@@ -6,7 +6,7 @@ namespace Typedown.Uno.Services;
 /// <summary>A shell command that can be bound to a key.</summary>
 public enum ShortcutCommand
 {
-    NewTab, NewWindow, Open, OpenFolder, Save, SaveAs, ExportHtml, ExportPdf, Print, ShareHedgeDoc, UploadLocalImages, Settings, CloseTab, Exit,
+    NewTab, NewWindow, Open, OpenFolder, QuickOpen, Save, SaveAs, ExportHtml, ExportPdf, Print, ShareHedgeDoc, UploadLocalImages, Settings, CloseTab, Exit,
     Undo, Redo, Find, FindNext, FindPrevious, Replace, SearchInFolder, SelectAll,
     NextTab, PreviousTab, SidePane, ReadingMode, SourceCode, InsertImage, FullScreen,
 }
@@ -91,11 +91,13 @@ public sealed class ShortcutMap
         [ShortcutCommand.NewWindow] = Shortcut.Parse("Ctrl+Shift+N"),
         [ShortcutCommand.Open] = Shortcut.Parse("Ctrl+O"),
         [ShortcutCommand.OpenFolder] = Shortcut.Parse("Ctrl+Shift+O"),
+        // Ctrl+P: quick open, as in Typedown (and VS Code, Sublime); printing is Alt+Shift+P there and here.
+        [ShortcutCommand.QuickOpen] = Shortcut.Parse("Ctrl+P"),
         [ShortcutCommand.Save] = Shortcut.Parse("Ctrl+S"),
         [ShortcutCommand.SaveAs] = Shortcut.Parse("Ctrl+Shift+S"),
         [ShortcutCommand.ExportHtml] = Shortcut.None,
         [ShortcutCommand.ExportPdf] = Shortcut.None,
-        [ShortcutCommand.Print] = Shortcut.Parse("Ctrl+P"),
+        [ShortcutCommand.Print] = Shortcut.Parse("Alt+Shift+P"),
         [ShortcutCommand.ShareHedgeDoc] = Shortcut.None,
         [ShortcutCommand.UploadLocalImages] = Shortcut.None,
         [ShortcutCommand.Settings] = Shortcut.Parse("Ctrl+,"),

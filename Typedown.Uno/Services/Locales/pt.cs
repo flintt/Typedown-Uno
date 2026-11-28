@@ -402,5 +402,9 @@ public static partial class LocaleTables
         ["UploadHistoryCount"] = "{0} memorizadas",
         ["Clear"] = "Limpar",
         ["ImagesInserted"] = "{0} imagens inseridas",
+        ["QuickOpen"] = "Abertura rápida…",
+        ["CmdQuickOpen"] = "Abertura rápida",
+        ["QuickOpenPlaceholder"] = "Digite parte do nome do arquivo",
+        ["QuickOpenNone"] = "Nenhum arquivo encontrado",
     };
 }

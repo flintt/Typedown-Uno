@@ -466,6 +466,42 @@ try
     if (OperatingSystem.IsLinux())
         Check(OpenElsewhere.Holder(Path.Combine(root, "HELD.md"), windowA, windows) == null, "open elsewhere: on Linux, a name differing in case is another file");
 
+    // Quick open (Ctrl+P, Typedown's QuickOpenTests): the folder's files listed as the folder search walks it - nearer ones
+    // first, no dot folder, node_modules or hidden file, only the editor's files - and found by a few letters of the name
+    // in order, the best match first, a word of the path finding what is in that folder, files opened lately first.
+    var quickRoot = Path.Combine(root, "quick-open");
+    foreach (var relative in new[] { "b.md", "a.txt", "deep/c.md", "node_modules/x.md", ".git/y.md", "pic.png", ".hidden.md" })
+    {
+        var at = Path.Combine(quickRoot, relative.Replace('/', Path.DirectorySeparatorChar));
+        Directory.CreateDirectory(Path.GetDirectoryName(at)!);
+        File.WriteAllText(at, "x");
+    }
+    bool Editable(string name) => name.EndsWith(".md") || name.EndsWith(".txt");
+    var quickFiles = QuickOpen.Files(quickRoot, Editable, CancellationToken.None).Select(p => Path.GetRelativePath(quickRoot, p).Replace('\\', '/')).ToList();
+    Check(string.Join(",", quickFiles) == "a.txt,b.md,deep/c.md", $"quick open: the folder's files nearer first, no dot folder, node_modules, hidden file or picture ({string.Join(",", quickFiles)})");
+    Check(QuickOpen.Files(quickRoot, Editable, CancellationToken.None, max: 1).Count == 1, "quick open: a folder listed up to the most it is asked for");
+    Check(QuickOpen.Files(Path.Combine(root, "no-such-folder"), Editable, CancellationToken.None).Count == 0 && QuickOpen.Files(null, Editable, CancellationToken.None).Count == 0,
+        "quick open: no folder, or one not there, lists nothing");
+    QuickOpenCandidate C(string relative, bool recent = false) => new(relative, Path.GetFileName(relative), relative, recent);
+    var quickAll = new[] { C("notes/todo-later.md"), C("todo.md"), C("docs/tools.md"), C("today/plan.md"), C("archive/my todo.md") };
+    Check(QuickOpen.Rank("todo", quickAll)[0].Relative == "todo.md", "quick open: the name that is the query first");
+    Check(string.Join(",", QuickOpen.Rank("todo", quickAll).Take(3).Select(c => c.Relative)) == "todo.md,notes/todo-later.md,archive/my todo.md",
+        "quick open: then a name starting with it, then one having it");
+    Check(QuickOpen.Rank("tdo", quickAll).Any(c => c.Relative == "todo.md") && QuickOpen.Rank("tdo", quickAll).All(c => c.Relative != "docs/tools.md"),
+        "quick open: letters in order, not together, find a name (tdo: todo.md, not tools.md)");
+    var byFolder = QuickOpen.Rank("today plan", quickAll);
+    Check(byFolder.Count == 1 && byFolder[0].Relative == "today/plan.md", "quick open: a word of the path finds what is in that folder");
+    Check(QuickOpen.Rank("zzz", quickAll).Count == 0, "quick open: nothing found, an empty list");
+    Check(QuickOpen.Rank("TODO", quickAll)[0].Relative == "todo.md", "quick open: letters found whatever their case");
+    var quickRecent = new[] { C("a/readme.md"), C("b/readme.md", recent: true), C("c.md") };
+    Check(QuickOpen.Rank("", quickRecent)[0].Relative == "b/readme.md" && QuickOpen.Rank("readme", quickRecent)[0].Relative == "b/readme.md",
+        "quick open: a file opened lately first with no query, and ahead of an equal match");
+    Check(QuickOpen.Rank("", Enumerable.Range(0, 80).Select(i => C($"f{i}.md"))).Count == 50, "quick open: at most 50 rows");
+    var inRoot = QuickOpen.Candidate(Path.Combine(quickRoot, "deep", "c.md"), quickRoot, recent: false);
+    var outside = QuickOpen.Candidate(Path.Combine(root, "elsewhere.md"), quickRoot, recent: true);
+    Check(inRoot.Name == "c.md" && inRoot.Relative == Path.Combine("deep", "c.md") && outside.Relative == Path.Combine(root, "elsewhere.md") && outside.Recent,
+        "quick open: a row says where the file is in the folder, or its whole path when it is elsewhere");
+
     // The theme designer through a loopback address (a Snap or Flatpak browser may not read ~/.local/share): the page
     // at the address given, nothing without the random token in the path, and the newest page under its name.
     using (var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) })

@@ -402,5 +402,9 @@ public static partial class LocaleTables
         ["UploadHistoryCount"] = "{0}개 기억됨",
         ["Clear"] = "지우기",
         ["ImagesInserted"] = "이미지 {0}개를 삽입했습니다",
+        ["QuickOpen"] = "빠른 열기…",
+        ["CmdQuickOpen"] = "빠른 열기",
+        ["QuickOpenPlaceholder"] = "파일 이름의 일부를 입력하세요",
+        ["QuickOpenNone"] = "파일을 찾을 수 없습니다",
     };
 }

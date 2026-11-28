@@ -402,5 +402,9 @@ public static partial class LocaleTables
         ["UploadHistoryCount"] = "已记录 {0} 条",
         ["Clear"] = "清除",
         ["ImagesInserted"] = "已插入 {0} 张图片",
+        ["QuickOpen"] = "快速打开…",
+        ["CmdQuickOpen"] = "快速打开",
+        ["QuickOpenPlaceholder"] = "输入文件名的一部分",
+        ["QuickOpenNone"] = "没有找到文件",
     };
 }

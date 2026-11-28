@@ -18,6 +18,7 @@
     <Compile Include="../../Typedown.Uno/Services/OpenElsewhere.cs" Link="Services/OpenElsewhere.cs" />
     <Compile Include="../../Typedown.Uno/Services/CredentialStore.cs" Link="Services/CredentialStore.cs" />
     <Compile Include="../../Typedown.Uno/Services/LocalPageServer.cs" Link="Services/LocalPageServer.cs" />
+    <Compile Include="../../Typedown.Uno/Services/QuickOpen.cs" Link="Services/QuickOpen.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="UTF.Unknown" />

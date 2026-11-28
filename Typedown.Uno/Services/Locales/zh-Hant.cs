@@ -402,5 +402,9 @@ public static partial class LocaleTables
         ["UploadHistoryCount"] = "已記錄 {0} 筆",
         ["Clear"] = "清除",
         ["ImagesInserted"] = "已插入 {0} 張圖片",
+        ["QuickOpen"] = "快速開啟…",
+        ["CmdQuickOpen"] = "快速開啟",
+        ["QuickOpenPlaceholder"] = "輸入檔案名稱的一部分",
+        ["QuickOpenNone"] = "找不到檔案",
     };
 }

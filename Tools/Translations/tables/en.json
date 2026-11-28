@@ -394,5 +394,9 @@
   "UploadHistoryDescription": "A picture already uploaded with the same settings is not uploaded again; its earlier address is used. Clear it after deleting uploaded files.",
   "UploadHistoryCount": "{0} remembered",
   "Clear": "Clear",
-  "ImagesInserted": "{0} images inserted"
+  "ImagesInserted": "{0} images inserted",
+  "QuickOpen": "Quick open…",
+  "CmdQuickOpen": "Quick open",
+  "QuickOpenPlaceholder": "Type part of a file name",
+  "QuickOpenNone": "No file found"
 }

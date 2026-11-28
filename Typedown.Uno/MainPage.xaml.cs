@@ -1414,6 +1414,7 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
         file.Items.Add(Item("NewWindow", () => NewWindow(), ShortcutCommand.NewWindow));
         file.Items.Add(Item("Open", async () => await OpenFileDialogAsync(), ShortcutCommand.Open));
         file.Items.Add(Item("OpenFolder", async () => await OpenFolderDialogAsync(), ShortcutCommand.OpenFolder));
+        file.Items.Add(Item("QuickOpen", async () => await QuickOpenAsync(), ShortcutCommand.QuickOpen));
         recentMenu = new MenuFlyoutSubItem { Text = Loc.Get("Recent") };
         file.Items.Add(recentMenu);
         FillRecent();
@@ -1824,7 +1825,7 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
             case ("o", true, true): await OpenFolderDialogAsync(); break;
             case ("n", true, false): await NewTabOrEditAsync(); break;
             case ("w", true, false): await tabs.CloseTabAsync(tabs.ActiveTab); break;
-            case ("p", true, false): await PrintAsync(); break;
+            case ("p", true, false): await QuickOpenAsync(); break;
             case ("f", true, false): ShowFind(true); break;
             case ("f", true, true): OnSearchButtonClick(this, new RoutedEventArgs()); break;
             case ("b", true, true): settings.SidePaneOpen = !settings.SidePaneOpen; break;

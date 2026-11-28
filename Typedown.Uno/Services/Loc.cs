@@ -145,6 +145,8 @@ public static class Loc
         ["CmdSidePane"] = "Side pane", ["CmdReadingMode"] = "Reading mode", ["CmdSourceCode"] = "Source code mode", ["CmdInsertImage"] = "Insert image",
         ["SearchInFolder"] = "Search in folder",
         ["NewWindow"] = "New window", ["OpenInNewWindow"] = "Open in a new window", ["CmdNewWindow"] = "New window",
+        // File > Quick open (MainPage.QuickOpen.cs).
+        ["QuickOpen"] = "Quick open…", ["CmdQuickOpen"] = "Quick open", ["QuickOpenPlaceholder"] = "Type part of a file name", ["QuickOpenNone"] = "No file found",
         ["SettingsTitle"] = "Settings", ["General"] = "General", ["Language"] = "Language", ["LangSystem"] = "System", ["Appearance"] = "Appearance", ["Editor"] = "Editor",
         ["FontSize"] = "Font size", ["LineHeight"] = "Line height", ["EditorWidth"] = "Editor width", ["TabSize"] = "Tab size", ["ListIndentation"] = "List indentation",
         ["TableAlign"] = "Align table columns", ["LooseList"] = "Loose list items", ["ParagraphMarker"] = "Show paragraph markers", ["Spellcheck"] = "Spell check",
