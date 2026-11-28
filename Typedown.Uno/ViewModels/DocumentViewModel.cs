@@ -190,6 +190,7 @@ public sealed partial class DocumentViewModel : INotifyPropertyChanged, IDisposa
             case "DocumentEditApplied":
             case "NormalizationReport":
             case "PresentationFrames":
+            case "SelectionMarkdown":
                 OnAutomationReply(name, args);
                 break;
             case "ContentFlushed":

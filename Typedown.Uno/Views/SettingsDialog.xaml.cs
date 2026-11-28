@@ -125,6 +125,8 @@ public sealed partial class SettingsDialog : ContentDialog
         Toggle("AlwaysShowTabBar", settings.AlwaysShowTabBar, v => settings.AlwaysShowTabBar = v);
         Toggle("HomeOnEmptyTab", settings.HomeOnEmptyTab, v => settings.HomeOnEmptyTab = v);
         Toggle("StatusBar", settings.StatusBarOpen, v => settings.StatusBarOpen = v);
+        // The scratchpad (Views/ScratchpadWindow): off unless chosen, as Typedown's.
+        Toggle("ScratchpadEnabled", settings.ScratchpadEnabled, v => settings.ScratchpadEnabled = v, "ScratchpadEnabledDescription");
         Toggle("LocalAutomation", settings.AllowLocalAutomation, v => settings.AllowLocalAutomation = v, "LocalAutomationDescription");
         Toggle("HighlightAutomationChanges", settings.HighlightAutomationChanges, v => settings.HighlightAutomationChanges = v, "HighlightAutomationChangesDescription");
         Combo("WordCountMethod", Enum.GetValues<WordCountMethod>().Select(m => Loc.Get("Count" + m)), (int)settings.WordCountMethod, i => settings.WordCountMethod = (WordCountMethod)i);

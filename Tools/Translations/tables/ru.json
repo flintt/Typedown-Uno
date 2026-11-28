@@ -415,5 +415,13 @@
   "NewFromClipboard": "Создать из буфера обмена",
   "CmdNewFromClipboard": "Создать из буфера обмена",
   "NoClipboardText": "В буфере обмена нет текста.",
-  "ClipboardWriteFailed": "Не скопировано: буфер обмена занят другой программой"
+  "ClipboardWriteFailed": "Не скопировано: буфер обмена занят другой программой",
+  "Scratchpad": "Черновик",
+  "CmdScratchpad": "Черновик",
+  "ScratchpadPlaceholder": "Текст, который нужно сохранить на время",
+  "ScratchpadTopmost": "Поверх других окон",
+  "PutInScratchpad": "Поместить в черновик",
+  "CmdPutInScratchpad": "Поместить в черновик",
+  "ScratchpadEnabled": "Черновик",
+  "ScratchpadEnabledDescription": "Небольшое окно для текста, который нужно ненадолго сохранить; одно на все окна и вкладки. Вид > Черновик или его сочетание клавиш показывает и скрывает его."
 }

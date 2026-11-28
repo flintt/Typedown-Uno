@@ -415,5 +415,13 @@
   "NewFromClipboard": "Novo da área de transferência",
   "CmdNewFromClipboard": "Novo da área de transferência",
   "NoClipboardText": "Não há texto na área de transferência.",
-  "ClipboardWriteFailed": "Não foi copiado: outro programa está a ocupar a área de transferência"
+  "ClipboardWriteFailed": "Não foi copiado: outro programa está a ocupar a área de transferência",
+  "Scratchpad": "Bloco de rascunho",
+  "CmdScratchpad": "Bloco de rascunho",
+  "ScratchpadPlaceholder": "Texto para guardar por um tempo",
+  "ScratchpadTopmost": "Sempre visível",
+  "PutInScratchpad": "Pôr no bloco de rascunho",
+  "CmdPutInScratchpad": "Pôr no bloco de rascunho",
+  "ScratchpadEnabled": "Bloco de rascunho",
+  "ScratchpadEnabledDescription": "Uma janela pequena para guardar texto por um tempo, a mesma em todas as janelas e abas. Exibir > Bloco de rascunho ou seu atalho mostra e oculta a janela."
 }

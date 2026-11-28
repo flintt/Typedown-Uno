@@ -536,6 +536,37 @@ try
         "kept copy: written in Backup/Kept as it was, a second one beside the first");
     Check(AutoBackup.KeptFolder.StartsWith(root), "kept copy: in the app's data folder");
 
+    // The scratchpad's text (ScratchpadStore): kept across a restart in scratchpad.json, written half a second after the last
+    // change or at once when flushed, atomically; its lines with \n whatever the box gave; Put in at the end after a blank
+    // line; a file that cannot be read kept aside as .bad, not lost.
+    var padFile = Path.Combine(root, "pad", "scratchpad.json");
+    var pad = new ScratchpadStore(padFile);
+    Check(pad.Text == "" && !File.Exists(padFile), "scratchpad: empty with no file, nothing written by reading it");
+    object? changedBy = "none";
+    pad.Changed += source => changedBy = source;
+    var box = new object();
+    pad.SetText("first note\r\rsecond 中文\r\n", box);
+    Check(pad.Text == "first note\n\nsecond 中文\n" && ReferenceEquals(changedBy, box), "scratchpad: a text box's \\r line ends kept as \\n; Changed says who changed it");
+    Check(!File.Exists(padFile), "scratchpad: not written at once (half a second after the last change)");
+    await Task.Delay(ScratchpadStore.SaveDelay + TimeSpan.FromMilliseconds(700));
+    Check(File.Exists(padFile) && new ScratchpadStore(padFile).Text == "first note\n\nsecond 中文\n", "scratchpad: written by itself after the delay, and read back as it was (a restart)");
+    Check(File.ReadAllText(padFile).Contains("second 中文"), "scratchpad: the file has the text as it reads");
+    Check(pad.Append("put in\r\nlater") && pad.Text == "first note\n\nsecond 中文\n\nput in\nlater" && changedBy == null,
+        "scratchpad: Put in at the end after one blank line, the end's line breaks taken in; Changed by no box");
+    Check(!pad.Append("  \n ") && pad.Text.EndsWith("later"), "scratchpad: nothing to put in, nothing added");
+    await pad.FlushAsync();
+    Check(new ScratchpadStore(padFile).Text.EndsWith("put in\nlater"), "scratchpad: flushed, on disk at once");
+    Check(!Directory.EnumerateFiles(Path.GetDirectoryName(padFile)!, "*.tmp").Any(), "scratchpad: no temporary file left by its atomic writes");
+    var empty = new ScratchpadStore(Path.Combine(root, "pad", "other.json"));
+    Check(empty.Append("only this") && empty.Text == "only this", "scratchpad: Put in on an empty scratchpad, no blank line before");
+    var badFile = Path.Combine(root, "pad", "bad.json");
+    File.WriteAllText(badFile, "{ not json");
+    var bad = new ScratchpadStore(badFile);
+    Check(bad.Text == "" && File.ReadAllText(badFile + ".bad") == "{ not json", "scratchpad: a file that cannot be read is kept as .bad");
+    bad.SetText("new");
+    await bad.FlushAsync();
+    Check(new ScratchpadStore(badFile).Text == "new" && File.ReadAllText(badFile + ".bad") == "{ not json", "scratchpad: the next change written, the .bad copy kept");
+
     // Another launch's files handed over (SingleInstance): a list longer than one read of the socket comes whole, every
     // file in its order, the last one not cut short - one Receive took what had come so far and dropped the rest.
     if (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())

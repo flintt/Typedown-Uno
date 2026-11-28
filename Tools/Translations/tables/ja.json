@@ -415,5 +415,13 @@
   "NewFromClipboard": "クリップボードから新規作成",
   "CmdNewFromClipboard": "クリップボードから新規作成",
   "NoClipboardText": "クリップボードにテキストがありません。",
-  "ClipboardWriteFailed": "コピーできませんでした: 別のプログラムがクリップボードを使用中です"
+  "ClipboardWriteFailed": "コピーできませんでした: 別のプログラムがクリップボードを使用中です",
+  "Scratchpad": "スクラッチパッド",
+  "CmdScratchpad": "スクラッチパッド",
+  "ScratchpadPlaceholder": "一時的に置いておくテキスト",
+  "ScratchpadTopmost": "最前面に表示",
+  "PutInScratchpad": "スクラッチパッドに入れる",
+  "CmdPutInScratchpad": "スクラッチパッドに入れる",
+  "ScratchpadEnabled": "スクラッチパッド",
+  "ScratchpadEnabledDescription": "一時的にテキストを置いておく小さなウィンドウ。すべてのウィンドウとタブで共通です。[表示] > [スクラッチパッド] またはそのショートカットで表示・非表示を切り替えます。"
 }

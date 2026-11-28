@@ -423,5 +423,13 @@ public static partial class LocaleTables
         ["CmdNewFromClipboard"] = "Nuovo dagli appunti",
         ["NoClipboardText"] = "Negli appunti non c'è testo.",
         ["ClipboardWriteFailed"] = "Copia non riuscita: un altro programma sta usando gli appunti",
+        ["Scratchpad"] = "Blocco appunti",
+        ["CmdScratchpad"] = "Blocco appunti",
+        ["ScratchpadPlaceholder"] = "Testo da tenere per un po’",
+        ["ScratchpadTopmost"] = "Sempre in primo piano",
+        ["PutInScratchpad"] = "Metti nel blocco appunti",
+        ["CmdPutInScratchpad"] = "Metti nel blocco appunti",
+        ["ScratchpadEnabled"] = "Blocco appunti",
+        ["ScratchpadEnabledDescription"] = "Una piccola finestra per tenere del testo per un po’, la stessa in tutte le finestre e le schede. Visualizza > Blocco appunti o la sua scorciatoia la mostra e la nasconde.",
     };
 }

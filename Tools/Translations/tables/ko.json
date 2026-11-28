@@ -415,5 +415,13 @@
   "NewFromClipboard": "클립보드에서 새로 만들기",
   "CmdNewFromClipboard": "클립보드에서 새로 만들기",
   "NoClipboardText": "클립보드에 텍스트가 없습니다.",
-  "ClipboardWriteFailed": "복사하지 못했습니다: 다른 프로그램이 클립보드를 사용 중입니다"
+  "ClipboardWriteFailed": "복사하지 못했습니다: 다른 프로그램이 클립보드를 사용 중입니다",
+  "Scratchpad": "스크래치패드",
+  "CmdScratchpad": "스크래치패드",
+  "ScratchpadPlaceholder": "잠시 보관할 텍스트",
+  "ScratchpadTopmost": "항상 위에",
+  "PutInScratchpad": "스크래치패드에 넣기",
+  "CmdPutInScratchpad": "스크래치패드에 넣기",
+  "ScratchpadEnabled": "스크래치패드",
+  "ScratchpadEnabledDescription": "텍스트를 잠시 보관하는 작은 창으로, 모든 창과 탭에서 공유됩니다. 보기 > 스크래치패드 또는 해당 바로 가기 키로 표시하거나 숨깁니다."
 }

@@ -435,7 +435,9 @@
         copyTable: 'Copy table', table: 'Table', openLink: 'Open link', copyLinkAddress: 'Copy link address', editLink: 'Edit link',
         removeLink: 'Remove link', copyCode: 'Copy code', copyFormula: 'Copy formula', copyDiagram: 'Copy diagram',
         openImageLocation: 'Open image location', insertRowAbove: 'Insert row above', insertRowBelow: 'Insert row below',
-        deleteRow: 'Delete row', insertColLeft: 'Insert column left', insertColRight: 'Insert column right', deleteCol: 'Delete column'
+        deleteRow: 'Delete row', insertColLeft: 'Insert column left', insertColRight: 'Insert column right', deleteCol: 'Delete column',
+        // Put in scratchpad: empty (no such item) unless the host has the scratchpad on; its key shown beside it.
+        putInScratchpad: '', putInScratchpadKey: ''
     };
     var contextMenu = null, contextSubmenu = null;
 
@@ -794,6 +796,10 @@
                 { label: 'Markdown', enabled: true, run: copyAs('copyAsMarkdown') },
                 { label: 'HTML', enabled: true, run: copyAs('copyAsHtml') }
             ] },
+            // The selection, as Markdown, at the end of the scratchpad (Typedown's editor menu): the host asks the page for it
+            // (QuerySelectionMarkdown), the selection put back first as the menu may have collapsed it.
+            { label: menuStrings.putInScratchpad, key: menuStrings.putInScratchpadKey, enabled: hasSelection, hidden: !menuStrings.putInScratchpad,
+              run: function () { restoreCursor(); send(JSON.stringify({ type: 'message', name: 'PutInScratchpad', args: {} })); } },
             { label: menuStrings.paste, enabled: !readOnly, hidden: readOnly, run: function () { restoreCursor(); send(JSON.stringify({ type: 'message', name: 'ClipboardTextRequest', args: {} })); } },
             { label: menuStrings.pasteAsPlainText, enabled: !readOnly, hidden: readOnly || source || !muya,
               run: function () { restoreCursor(); send(JSON.stringify({ type: 'message', name: 'ClipboardTextRequest', args: { plain: true } })); } },
@@ -825,6 +831,16 @@
             row.textContent = item.label;
             row.dataset.item = item.label;
             row.style.cssText = 'padding:6px 12px;border-radius:4px;white-space:nowrap;cursor:' + (item.enabled ? 'pointer' : 'default') + ';opacity:' + (item.enabled ? '1' : '0.4') + ';';
+            if (item.key && !item.submenu) {
+                // Its key, faint on the right (as a menu's accelerator text).
+                row.style.display = 'flex';
+                row.style.justifyContent = 'space-between';
+                row.style.gap = '24px';
+                var keyText = document.createElement('span');
+                keyText.textContent = item.key;
+                keyText.style.opacity = '0.6';
+                row.appendChild(keyText);
+            }
             if (item.submenu) {
                 row.style.display = 'flex';
                 row.style.justifyContent = 'space-between';

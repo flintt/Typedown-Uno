@@ -75,6 +75,17 @@ public sealed partial class DocumentViewModel
     public Task<JsonNode?> ApplyDocumentEditAsync(string operationId, long targetRevision, string baseContentHash, string text, bool scrollToChange, int timeoutMs) =>
         AskPageAsync("edit:" + operationId, "ApplyDocumentEdit", new { operationId, targetRevision, baseContentHash, text, scrollToChange, loadId = LoadId }, timeoutMs);
 
+    /// <summary>
+    /// The text selected, as Markdown (the visual editor's as Copy as Markdown has it, the source's as it is): empty when
+    /// nothing is; null when the page did not answer in time (Typedown's SelectionMarkdownAsync; Put in scratchpad).
+    /// </summary>
+    public async Task<string?> QuerySelectionMarkdownAsync(int timeoutMs)
+    {
+        var token = ++automationToken;
+        var reply = await AskPageAsync("SelectionMarkdown:" + token, "QuerySelectionMarkdown", new { token }, timeoutMs);
+        return reply == null ? null : reply["text"]?.GetValue<string>() ?? "";
+    }
+
     /// <summary>What the first visual edit would do to the text shown now; null when the page did not answer.</summary>
     public Task<JsonNode?> QueryNormalizationAsync(int timeoutMs)
     {

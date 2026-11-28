@@ -423,5 +423,13 @@ public static partial class LocaleTables
         ["CmdNewFromClipboard"] = "从剪贴板新建",
         ["NoClipboardText"] = "剪贴板里没有文字。",
         ["ClipboardWriteFailed"] = "复制没有成功：剪贴板被其他程序占用",
+        ["Scratchpad"] = "暂存区",
+        ["CmdScratchpad"] = "暂存区",
+        ["ScratchpadPlaceholder"] = "暂时放一些文字",
+        ["ScratchpadTopmost"] = "置顶",
+        ["PutInScratchpad"] = "放入暂存区",
+        ["CmdPutInScratchpad"] = "放入暂存区",
+        ["ScratchpadEnabled"] = "暂存区",
+        ["ScratchpadEnabledDescription"] = "一个小窗口，暂时放一些文字，所有窗口和标签共用一份。用“视图 > 暂存区”或它的快捷键显示和隐藏。",
     };
 }

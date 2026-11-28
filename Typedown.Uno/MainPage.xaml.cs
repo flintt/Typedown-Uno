@@ -543,6 +543,9 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
         copyAs = Loc.Get("CopyAsMenu"),
         plainText = Loc.Get("PlainTextFormat"),
         pasteAsPlainText = Loc.Get("PasteAsPlainText"),
+        // Put in scratchpad, with the scratchpad on (Settings > General); none otherwise, and the page shows no such item.
+        putInScratchpad = settings.ScratchpadEnabled ? Loc.Get("PutInScratchpad") : "",
+        putInScratchpadKey = settings.ScratchpadEnabled ? settings.Shortcuts.Get(ShortcutCommand.PutInScratchpad).ToString() : "",
         // the items for the object right-clicked (uno-bridge's menuObject)
         copyTable = Loc.Get("CopyTable"),
         table = Loc.Get("TableSubmenu"),
@@ -674,6 +677,21 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
         if (await Services.GtkClipboard.ReadTargetsAsync() != null) return true;
         Services.Log.Write($"clipboard: its owner did not answer within {Services.GtkClipboard.AnswerTimeoutMs} ms (held by another program?); nothing pasted");
         return false;
+    }
+
+    /// <summary>
+    /// Put in scratchpad (Edit, the page's context menu, Ctrl+Alt+J), as Typedown's EditorViewModel.PutInScratchpad: the
+    /// selection as Markdown (the visual editor's as Copy as Markdown has it, the source's as it is) added at the end of
+    /// the scratchpad, a blank line before it, and the scratchpad shown with the end of its text in sight. Nothing
+    /// selected, or the scratchpad off: nothing. The log says how many characters (none of the text).
+    /// </summary>
+    private async Task PutInScratchpadAsync()
+    {
+        if (document == null || !settings.ScratchpadEnabled) return;
+        var text = await document.QuerySelectionMarkdownAsync(2000);
+        Services.Log.Write($"scratchpad: put in {(text == null ? "nothing (the page did not answer)" : $"{text.Length} characters")}");
+        if (!settings.ScratchpadEnabled || !ScratchpadStore.Shared.Append(text)) return;
+        Views.ScratchpadWindow.ShowIt();
     }
 
     /// <summary>Paste with formatting dropped: the same clipboard text, handed over without its HTML.</summary>
@@ -1095,6 +1113,10 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
                 // clipboard and hands the text to the editor's own paste handler. Paste as plain text: the text alone.
                 var plainPaste = args?["plain"]?.GetValue<bool>() == true;
                 DispatcherQueue.TryEnqueue(async () => { if (plainPaste) await PasteAsPlainTextAsync(); else await PasteClipboardTextAsync(); });
+                break;
+            case "PutInScratchpad":
+                // The page's context menu: Put in scratchpad (the selection taken as Markdown from the page, as Edit's).
+                DispatcherQueue.TryEnqueue(async () => await PutInScratchpadAsync());
                 break;
             case "OpenImageLocation":
                 // The context menu on a picture: the folder it is in, as Typedown's Open Image Location (the document
@@ -1621,6 +1643,9 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
         edit.Items.Add(Item("CopyAsPlainText", async () => await Post("Copy", new { type = "copyAsPlainText", copyInfo = (object?)null })));
         edit.Items.Add(Item("CopyAsMarkdown", async () => await Post("Copy", new { type = "copyAsMarkdown", copyInfo = (object?)null })));
         edit.Items.Add(Item("CopyAsHtml", async () => await Post("Copy", new { type = "copyAsHtml", copyInfo = (object?)null })));
+        // The selection, as Markdown, at the end of the scratchpad - with it on (Settings > General), as Typedown's editor
+        // menu entry and its key (Ctrl+Alt+J); off, neither is there.
+        if (settings.ScratchpadEnabled) edit.Items.Add(Item("PutInScratchpad", async () => await PutInScratchpadAsync(), ShortcutCommand.PutInScratchpad));
         edit.Items.Add(new MenuFlyoutSeparator());
         edit.Items.Add(Item("Find", () => ShowFind(true), ShortcutCommand.Find));
         edit.Items.Add(Item("FindResultsTitle", async () => { ShowFind(true); await SetDocumentFindOpenAsync(true); }));
@@ -1716,6 +1741,8 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
         // What is struck through whole and the ticked tasks folded away, in reading mode and the visual editor - one
         // switch for both, as in Typedown (the page's services/hideDone.ts).
         view.Items.Add(Toggle("HideDone", () => settings.HideDone, v => settings.HideDone = v));
+        // The scratchpad's window, the same for every window and tab - there with it on (Settings > General), with its key.
+        if (settings.ScratchpadEnabled) view.Items.Add(Item("Scratchpad", Views.ScratchpadWindow.Toggle, ShortcutCommand.Scratchpad));
         view.Items.Add(new MenuFlyoutSeparator());
         view.Items.Add(Toggle("SidePane", () => settings.SidePaneOpen, v => settings.SidePaneOpen = v, ShortcutCommand.SidePane));
         view.Items.Add(Toggle("StatusBar", () => settings.StatusBarOpen, v => settings.StatusBarOpen = v));
@@ -3013,6 +3040,8 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
                     _ = Post("SettingsChanged", new Dictionary<string, object?> { ["hideDoneLabel"] = Loc.Get("HideDoneRun") });
                     break;
                 case nameof(AppSettings.Shortcuts): BuildMenus(); _ = PostShortcutMap(); ShowZoom(); break;
+                // View > Scratchpad and Put in scratchpad (the menus' and the page's own context menu) come and go with it.
+                case nameof(AppSettings.ScratchpadEnabled): BuildMenus(); _ = PostContextMenuStrings(); break;
                 case nameof(AppSettings.FontSize): ShowZoom(); break;
             }
         });
@@ -3364,7 +3393,9 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
         if (tabs != null && !await tabs.AskToSaveAllAsync()) return;
         closing = true;
         tabs?.SaveSession(workFolder);
-        await Task.WhenAll(settings.FlushAsync(), SessionMemory.FlushAsync(), CursorMemory.FlushAsync(), HedgeDocShareMemory.FlushAsync());
+        // The last window: the scratchpad closed first, so its place (a setting) is in the settings written now.
+        if (App.Windows.Count <= 1) Views.ScratchpadWindow.CloseForExit();
+        await Task.WhenAll(settings.FlushAsync(), SessionMemory.FlushAsync(), CursorMemory.FlushAsync(), HedgeDocShareMemory.FlushAsync(), ScratchpadStore.Shared.FlushAsync());
         document?.Dispose();
         // Closing the window is enough: the app exits once the last one is gone (except on macOS, see above).
         var last = App.Windows.Count <= 1;

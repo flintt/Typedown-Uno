@@ -415,5 +415,13 @@
   "NewFromClipboard": "Nuevo desde el portapapeles",
   "CmdNewFromClipboard": "Nuevo desde el portapapeles",
   "NoClipboardText": "No hay texto en el portapapeles.",
-  "ClipboardWriteFailed": "No se copió: otro programa está usando el portapapeles"
+  "ClipboardWriteFailed": "No se copió: otro programa está usando el portapapeles",
+  "Scratchpad": "Bloc de notas",
+  "CmdScratchpad": "Bloc de notas",
+  "ScratchpadPlaceholder": "Texto para guardar un rato",
+  "ScratchpadTopmost": "Siempre visible",
+  "PutInScratchpad": "Poner en el bloc de notas",
+  "CmdPutInScratchpad": "Poner en el bloc de notas",
+  "ScratchpadEnabled": "Bloc de notas",
+  "ScratchpadEnabledDescription": "Una ventana pequeña para guardar texto un rato, la misma en todas las ventanas y pestañas. Ver > Bloc de notas o su atajo la muestra y la oculta."
 }

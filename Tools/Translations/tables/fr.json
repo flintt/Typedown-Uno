@@ -415,5 +415,13 @@
   "NewFromClipboard": "Nouveau depuis le presse-papiers",
   "CmdNewFromClipboard": "Nouveau depuis le presse-papiers",
   "NoClipboardText": "Le presse-papiers ne contient pas de texte.",
-  "ClipboardWriteFailed": "Copie non effectuée : un autre programme occupe le presse-papiers"
+  "ClipboardWriteFailed": "Copie non effectuée : un autre programme occupe le presse-papiers",
+  "Scratchpad": "Bloc-notes",
+  "CmdScratchpad": "Bloc-notes",
+  "ScratchpadPlaceholder": "Du texte à garder un moment",
+  "ScratchpadTopmost": "Toujours au premier plan",
+  "PutInScratchpad": "Mettre dans le bloc-notes",
+  "CmdPutInScratchpad": "Mettre dans le bloc-notes",
+  "ScratchpadEnabled": "Bloc-notes",
+  "ScratchpadEnabledDescription": "Une petite fenêtre pour garder du texte un moment, la même dans toutes les fenêtres et tous les onglets. Affichage > Bloc-notes ou son raccourci l’affiche et la masque."
 }

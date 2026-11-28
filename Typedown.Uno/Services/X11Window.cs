@@ -33,6 +33,9 @@ public static class X11Window
     [DllImport(LibX11)] private static extern int XSelectInput(IntPtr display, IntPtr window, IntPtr eventMask);
     [DllImport(LibX11)] private static extern int XSync(IntPtr display, bool discard);
     [DllImport(LibX11)] private static extern bool XCheckTypedWindowEvent(IntPtr display, IntPtr window, int eventType, IntPtr xevent);
+    [DllImport(LibX11)] private static extern bool XTranslateCoordinates(IntPtr display, IntPtr source, IntPtr destination, int x, int y, out int destX, out int destY, out IntPtr child);
+    [DllImport(LibX11)] private static extern int XGetGeometry(IntPtr display, IntPtr drawable, out IntPtr root, out int x, out int y, out uint width, out uint height, out uint border, out uint depth);
+    [DllImport(LibX11)] private static extern int XMoveResizeWindow(IntPtr display, IntPtr window, int x, int y, uint width, uint height);
 
     // An XClientMessageEvent, padded to the size of an XEvent (24 longs), which XSendEvent reads whole.
     [StructLayout(LayoutKind.Sequential, Size = 192)]
@@ -89,6 +92,86 @@ public static class X11Window
         catch (Exception ex)
         {
             Log.Error("activate window", ex);
+        }
+    }
+
+    /// <summary>
+    /// Asks the window manager to keep <paramref name="window"/> over the other windows, or no longer
+    /// (<c>_NET_WM_STATE_ABOVE</c>; Typedown's scratchpad has OverlappedPresenter.IsAlwaysOnTop for its pin).
+    /// </summary>
+    public static void SetAbove(IntPtr window, bool above)
+    {
+        if (!EnsureDisplay() || window == IntPtr.Zero) return;
+        try
+        {
+            var root = XRootWindow(display, XDefaultScreen(display));
+            var message = new ClientMessage
+            {
+                Type = 33, // ClientMessage
+                SendEvent = 1,
+                Display = display,
+                Window = window,
+                MessageType = XInternAtom(display, "_NET_WM_STATE", false),
+                Format = 32,
+                Data0 = (IntPtr)(above ? 1 : 0), // _NET_WM_STATE_ADD or _NET_WM_STATE_REMOVE
+                Data1 = XInternAtom(display, "_NET_WM_STATE_ABOVE", false),
+                Data2 = IntPtr.Zero,
+                Data3 = (IntPtr)1, // asked by an application
+            };
+            XSendEvent(display, root, false, (IntPtr)((1 << 20) | (1 << 19)), ref message);
+            XFlush(display);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("keep window on top", ex);
+        }
+    }
+
+    /// <summary>
+    /// Where <paramref name="window"/> is on the screen - its window manager's frame's top left (the frame's sizes from
+    /// <c>_NET_FRAME_EXTENTS</c>) - and the size of the window itself; null when it cannot be read. What
+    /// <see cref="MoveResize"/> takes, so a place saved and put back does not creep by the frame's size each time.
+    /// </summary>
+    public static (int X, int Y, int Width, int Height)? Bounds(IntPtr window)
+    {
+        if (!EnsureDisplay() || window == IntPtr.Zero) return null;
+        try
+        {
+            var root = XRootWindow(display, XDefaultScreen(display));
+            if (!XTranslateCoordinates(display, window, root, 0, 0, out var x, out var y, out _)) return null;
+            if (XGetGeometry(display, window, out _, out _, out _, out var width, out var height, out _, out _) == 0) return null;
+            int left = 0, top = 0;
+            if (XGetWindowProperty(display, window, XInternAtom(display, "_NET_FRAME_EXTENTS", false), IntPtr.Zero, (IntPtr)4, false, IntPtr.Zero,
+                    out _, out _, out var items, out _, out var data) == 0 && data != IntPtr.Zero)
+            {
+                // left, right, top, bottom, as longs
+                if ((long)items >= 4) { left = (int)Marshal.ReadIntPtr(data, 0); top = (int)Marshal.ReadIntPtr(data, 2 * IntPtr.Size); }
+                XFree(data);
+            }
+            return (x - left, y - top, (int)width, (int)height);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("window bounds", ex);
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Puts <paramref name="window"/> with its frame's top left at (x, y) and the window at the size given (a window
+    /// manager honours the request as for any window of the default gravity, the frame drawn round it).
+    /// </summary>
+    public static void MoveResize(IntPtr window, int x, int y, int width, int height)
+    {
+        if (!EnsureDisplay() || window == IntPtr.Zero || width <= 0 || height <= 0) return;
+        try
+        {
+            XMoveResizeWindow(display, window, x, y, (uint)width, (uint)height);
+            XFlush(display);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("move window", ex);
         }
     }
 

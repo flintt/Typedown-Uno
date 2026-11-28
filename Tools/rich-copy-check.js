@@ -167,6 +167,39 @@ const preload = `(() => {
     await escape();
     console.log('PASS plain text: the menu has no object items');
 
+    // Put in scratchpad: not in the menu while the host has the scratchpad off (no label given); on, there with its key
+    // and, the heading's text selected, chosen it asks the host (PutInScratchpad), which asks the page for the selection
+    // as Markdown (QuerySelectionMarkdown) - the page's answer has the heading's Markdown.
+    expectItems('the scratchpad off', await menuItems(), [], ['Put in scratchpad']);
+    await run(`window.__unoDeliver(JSON.stringify({ name: 'ContextMenuStrings', args: { putInScratchpad: 'Put in scratchpad', putInScratchpadKey: 'Ctrl+Alt+J' } }))`);
+    // The heading's text selected as a drag over it selects it: the editor's cursor over its block's text (its Markdown
+    // line, # Blocks) from the first letter to the end, and the page's selection set from it.
+    await run(`(() => {
+      const heading = document.querySelector('#ag-editor-id h1');
+      try {
+        const muya = window.__typedownMuya;
+        const key = [heading, ...heading.querySelectorAll('[id]')].map(e => e.id).find(id => muya.contentState.getBlock(id)?.text);
+        const text = muya.contentState.getBlock(key).text;
+        const from = { key, offset: text.search(/[A-Za-z]/) }, to = { key, offset: text.length };
+        muya.contentState.cursor = { anchor: from, focus: to, start: from, end: to, noHistory: true };
+        muya.contentState.setCursor();
+        return '';
+      } catch (e) { return String(e) + ' ' + JSON.stringify(window.__typedownMuya?.contentState?.cursor) + ' ' + heading.outerHTML.slice(0, 200); }
+    })()`).then(error => { if (error) throw new Error('the heading not selected: ' + error); });
+    await new Promise(r => setTimeout(r, 200));
+    await rightClick('#ag-editor-id h1');
+    expectItems('the scratchpad on', await menuItems(), ['Put in scratchpad']);
+    const putKey = await run(`(Array.from(document.querySelectorAll('#uno-context-menu > div[data-item]')).find(r => r.dataset.item === 'Put in scratchpad')?.textContent || '')`);
+    if (!putKey.endsWith('Ctrl+Alt+J')) throw new Error('Put in scratchpad without its key: ' + JSON.stringify(putKey));
+    await choose('Put in scratchpad');
+    await wait('Put in scratchpad sent to the host', "window.__messages.some(m => m.name === 'PutInScratchpad')");
+    await run(`window.__unoDeliver(JSON.stringify({ name: 'QuerySelectionMarkdown', args: { token: 77 } }))`);
+    await wait('the selection as Markdown', 'window.__last?.SelectionMarkdown?.token === 77');
+    const selectionMarkdown = await run('window.__last.SelectionMarkdown.text');
+    if (!selectionMarkdown.includes('Blocks')) throw new Error('the selection as Markdown: ' + JSON.stringify(selectionMarkdown));
+    await run(`window.__unoDeliver(JSON.stringify({ name: 'ContextMenuStrings', args: { putInScratchpad: '', putInScratchpadKey: '' } }))`);
+    console.log('PASS Put in scratchpad: only with the scratchpad on, its key shown, asks the host; the page gives the selection as Markdown (' + JSON.stringify(selectionMarkdown) + ')');
+
     await rightClick('#ag-editor-id figure[data-role=TABLE] td');
     const tableItems = await menuItems();
     expectItems('a table cell', tableItems, ['Copy table', 'Table', ...plainItems], ['Open link', 'Copy code']);

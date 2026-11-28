@@ -423,5 +423,13 @@ public static partial class LocaleTables
         ["CmdNewFromClipboard"] = "Neu aus Zwischenablage",
         ["NoClipboardText"] = "In der Zwischenablage ist kein Text.",
         ["ClipboardWriteFailed"] = "Nicht kopiert: Ein anderes Programm hält die Zwischenablage belegt",
+        ["Scratchpad"] = "Notizblock",
+        ["CmdScratchpad"] = "Notizblock",
+        ["ScratchpadPlaceholder"] = "Text, der eine Weile bleiben soll",
+        ["ScratchpadTopmost"] = "Immer im Vordergrund",
+        ["PutInScratchpad"] = "In den Notizblock",
+        ["CmdPutInScratchpad"] = "In den Notizblock",
+        ["ScratchpadEnabled"] = "Notizblock",
+        ["ScratchpadEnabledDescription"] = "Ein kleines Fenster für Text, den Sie eine Weile aufheben, in allen Fenstern und Tabs derselbe. Ansicht > Notizblock oder das Tastenkürzel blendet es ein und aus.",
     };
 }

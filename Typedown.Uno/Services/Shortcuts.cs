@@ -7,8 +7,8 @@ namespace Typedown.Uno.Services;
 public enum ShortcutCommand
 {
     NewTab, NewWindow, NewFromClipboard, Open, OpenFolder, QuickOpen, Save, SaveAs, ExportHtml, ExportPdf, Print, ShareHedgeDoc, UploadLocalImages, Settings, CloseTab, Exit,
-    Undo, Redo, Find, FindNext, FindPrevious, Replace, SearchInFolder, SelectAll,
-    NextTab, PreviousTab, SidePane, ReadingMode, SourceCode, InsertImage, FullScreen, ZoomIn, ZoomOut, ResetZoom,
+    Undo, Redo, Find, FindNext, FindPrevious, Replace, SearchInFolder, SelectAll, PutInScratchpad,
+    NextTab, PreviousTab, SidePane, ReadingMode, SourceCode, InsertImage, FullScreen, ZoomIn, ZoomOut, ResetZoom, Scratchpad,
 }
 
 /// <summary>A key binding: modifiers plus one key, stored and displayed as "Ctrl+Shift+S".</summary>
@@ -127,6 +127,10 @@ public sealed class ShortcutMap
         [ShortcutCommand.ZoomIn] = Shortcut.Parse("Ctrl+="),
         [ShortcutCommand.ZoomOut] = Shortcut.Parse("Ctrl+-"),
         [ShortcutCommand.ResetZoom] = Shortcut.Parse("Ctrl+0"),
+        // As Typedown's: free in the app and the editor page. They do something only with the scratchpad on (Settings >
+        // General): off, their menu entries are not there.
+        [ShortcutCommand.Scratchpad] = Shortcut.Parse("Ctrl+Shift+J"),
+        [ShortcutCommand.PutInScratchpad] = Shortcut.Parse("Ctrl+Alt+J"),
     };
 
     /// <summary>Overrides only; the defaults stay implicit so a later default change reaches existing users.</summary>

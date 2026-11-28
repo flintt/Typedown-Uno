@@ -154,6 +154,10 @@ public static class Loc
         ["NewWindow"] = "New window", ["OpenInNewWindow"] = "Open in a new window", ["CmdNewWindow"] = "New window",
         // File > New from clipboard (MainPage.NewFromClipboardAsync).
         ["NewFromClipboard"] = "New from clipboard", ["CmdNewFromClipboard"] = "New from clipboard", ["NoClipboardText"] = "There is no text on the clipboard.",
+        // The scratchpad (Views/ScratchpadWindow): View > Scratchpad, Edit > Put in scratchpad, Settings > General.
+        ["Scratchpad"] = "Scratchpad", ["CmdScratchpad"] = "Scratchpad", ["ScratchpadPlaceholder"] = "Text to keep for a while", ["ScratchpadTopmost"] = "Keep on top",
+        ["PutInScratchpad"] = "Put in scratchpad", ["CmdPutInScratchpad"] = "Put in scratchpad",
+        ["ScratchpadEnabled"] = "Scratchpad", ["ScratchpadEnabledDescription"] = "A small window for text kept for a while, the same in every window and tab. View > Scratchpad or its shortcut shows and hides it.",
         // File > Quick open (MainPage.QuickOpen.cs).
         ["QuickOpen"] = "Quick open…", ["CmdQuickOpen"] = "Quick open", ["QuickOpenPlaceholder"] = "Type part of a file name", ["QuickOpenNone"] = "No file found",
         ["SettingsTitle"] = "Settings", ["General"] = "General", ["Language"] = "Language", ["LangSystem"] = "System", ["Appearance"] = "Appearance", ["Editor"] = "Editor",

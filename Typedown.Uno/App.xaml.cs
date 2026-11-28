@@ -82,6 +82,8 @@ public partial class App : Application
         window.Closed += (_, _) =>
         {
             windows.Remove(window);
+            // The last window: the scratchpad goes with it, its text written (Typedown's OnLastMainWindowClosed).
+            if (windows.Count == 0) Views.ScratchpadWindow.CloseForExit();
             if (windows.Count == 0 && !Services.MacKeepRunning.Active) Current.Exit();
         };
         window.SetWindowIcon();

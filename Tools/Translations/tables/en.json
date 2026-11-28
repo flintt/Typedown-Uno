@@ -415,5 +415,13 @@
   "NewFromClipboard": "New from clipboard",
   "CmdNewFromClipboard": "New from clipboard",
   "NoClipboardText": "There is no text on the clipboard.",
-  "ClipboardWriteFailed": "The copy was not made: another program is holding the clipboard"
+  "ClipboardWriteFailed": "The copy was not made: another program is holding the clipboard",
+  "Scratchpad": "Scratchpad",
+  "CmdScratchpad": "Scratchpad",
+  "ScratchpadPlaceholder": "Text to keep for a while",
+  "ScratchpadTopmost": "Keep on top",
+  "PutInScratchpad": "Put in scratchpad",
+  "CmdPutInScratchpad": "Put in scratchpad",
+  "ScratchpadEnabled": "Scratchpad",
+  "ScratchpadEnabledDescription": "A small window for text kept for a while, the same in every window and tab. View > Scratchpad or its shortcut shows and hides it."
 }

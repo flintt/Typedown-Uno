@@ -361,6 +361,23 @@ public sealed class AppSettings : INotifyPropertyChanged
     public double WindowWidth { get => windowWidth; set => Set(ref windowWidth, value); }
     public double WindowHeight { get => windowHeight; set => Set(ref windowHeight, value); }
 
+    // ---- scratchpad (Typedown's, the user's 33) ----
+    private bool scratchpadEnabled;
+    /// <summary>
+    /// Settings > General > Scratchpad: a small window of its own for text kept for a while, the same in every window and
+    /// tab (Views/ScratchpadWindow, its text in scratchpad.json). Off unless chosen: on, View > Scratchpad and its key
+    /// show and hide it, and Put in scratchpad adds the editor's selection to it.
+    /// </summary>
+    public bool ScratchpadEnabled { get => scratchpadEnabled; set => Set(ref scratchpadEnabled, value); }
+
+    private bool scratchpadTopmost = true;
+    /// <summary>The scratchpad over the other windows (its own Keep on top button).</summary>
+    public bool ScratchpadTopmost { get => scratchpadTopmost; set => Set(ref scratchpadTopmost, value); }
+
+    private int[]? scratchpadBounds;
+    /// <summary>Where the scratchpad was and its size, in screen pixels: x, y, width, height (null before it was first shown).</summary>
+    public int[]? ScratchpadBounds { get => scratchpadBounds; set => Set(ref scratchpadBounds, value); }
+
     public void AddRecent(string path)
     {
         var list = RecentFiles.Where(p => !string.Equals(p, path, PathIdentity.Comparison)).ToList();
