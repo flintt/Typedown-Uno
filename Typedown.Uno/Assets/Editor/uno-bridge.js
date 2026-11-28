@@ -415,8 +415,15 @@
     // In-page context menu. The editor suppresses the native menu (it expects the host to show its own), and on
     // Linux the web view is a separate native window, so a host flyout would be drawn behind it: the menu lives
     // in the page, like the find bar. Labels come from the host ("ContextMenuStrings").
-    var menuStrings = { copy: 'Copy', copyContent: 'Copy content', copyAsPlainText: 'Copy as plain text', cut: 'Cut', paste: 'Paste', selectAll: 'Select all' };
-    var contextMenu = null;
+    var menuStrings = {
+        copy: 'Copy', copyContent: 'Copy content', copyAsPlainText: 'Copy as plain text', cut: 'Cut', paste: 'Paste', selectAll: 'Select all',
+        undo: 'Undo', redo: 'Redo', copyAs: 'Copy as', plainText: 'Plain text', pasteAsPlainText: 'Paste as plain text',
+        copyTable: 'Copy table', table: 'Table', openLink: 'Open link', copyLinkAddress: 'Copy link address', editLink: 'Edit link',
+        removeLink: 'Remove link', copyCode: 'Copy code', copyFormula: 'Copy formula', copyDiagram: 'Copy diagram',
+        openImageLocation: 'Open image location', insertRowAbove: 'Insert row above', insertRowBelow: 'Insert row below',
+        deleteRow: 'Delete row', insertColLeft: 'Insert column left', insertColRight: 'Insert column right', deleteCol: 'Delete column'
+    };
+    var contextMenu = null, contextSubmenu = null;
 
     function isReadOnly() {
         if (document.body.classList.contains('read-only')) return true;
@@ -431,6 +438,52 @@
 
     function hideContextMenu() {
         if (contextMenu) contextMenu.style.display = 'none';
+        if (contextSubmenu) contextSubmenu.style.display = 'none';
+    }
+
+    // What the menu is opened on, as the page tells Typedown's host as the right button goes down (ContextMenuTarget): a
+    // table, a link (its address), a code block (not a diagram's or a formula's source), a display formula, a diagram -
+    // and a picture (Typedown's Image submenu, from the image selected). The page keeps the object itself for the items'
+    // actions (contextMenuObject, ContextMenuAction): the right-click moves the caret and the block under it is drawn
+    // again. None in source mode, where the text is the Markdown and none of them is drawn.
+    function menuObject(target) {
+        var none = { table: false, link: null, code: false, block: null, image: null };
+        if (!target || !target.closest || sourceEditor()) return none;
+        var link = target.closest('#ag-editor-id a[href]');
+        var figure = target.closest('#ag-editor-id figure[data-role]');
+        var role = figure && figure.dataset.role || '';
+        var image = target.closest('#ag-editor-id .ag-inline-image');
+        var src = image && /\]\(\s*<?([^\s>)]+)/.exec(image.getAttribute('data-raw') || '');
+        return {
+            table: !!target.closest('#ag-editor-id figure[data-role="TABLE"]'),
+            link: link ? link.getAttribute('href') : null,
+            code: !figure && !!target.closest('#ag-editor-id pre[data-role="fencecode"], #ag-editor-id pre[data-role="indentcode"]'),
+            block: role === 'MULTIPLEMATH' ? 'math' : /^(MERMAID|FLOWCHART|SEQUENCE|PLANTUML|VEGA-LITE)$/.test(role) ? 'diagram' : null,
+            // A picture of the web or one kept in the document has no place on this computer to show.
+            image: src && !/^(?:https?:|data:)/i.test(src[1]) ? src[1] : null
+        };
+    }
+
+    // The keyboard's menu key or Shift+F10: a contextmenu with no right button down before it (the page's own test). The
+    // menu opens at the caret, the caret's element taken as what it is for, as Typedown's host opens it then
+    // (KeyboardContextMenu).
+    var rightDown = 0;
+    window.addEventListener('mousedown', function (e) { if (e.button === 2) rightDown = Date.now(); }, true);
+    function caretPlace() {
+        var cm = sourceEditor();
+        if (cm && document.activeElement && document.activeElement.closest && document.activeElement.closest('.CodeMirror')) {
+            var at = cm.cursorCoords(true, 'window');
+            return { x: Math.round(at.left), y: Math.round(at.bottom), target: document.activeElement };
+        }
+        var selection = window.getSelection();
+        var node = selection && selection.rangeCount ? selection.getRangeAt(0).startContainer : null;
+        var target = node && (node.nodeType === 1 ? node : node.parentElement);
+        if (!target || !target.closest || !target.closest('#ag-editor-id')) return null;
+        var range = selection.getRangeAt(0).cloneRange();
+        range.collapse(true);
+        var rect = range.getBoundingClientRect();
+        if (!rect.height) rect = target.getBoundingClientRect();
+        return { x: Math.round(rect.left), y: Math.round(rect.bottom), target: target };
     }
 
     function selectAll() {
@@ -652,8 +705,8 @@
         // often enough that the host is the reliable way to reach the clipboard.
         var text = selectedText();
         var hasSelection = !!text;
-        var figure = target && target.closest && target.closest('#ag-editor-id figure[data-role]');
-        if (figure && !figure.matches('[data-role="TABLE"]') && !figure.querySelector(':scope > .ag-container-preview')) figure = null;
+        var object = menuObject(target);
+        var source = !!sourceEditor();
         function copyToHost() { send(JSON.stringify({ type: 'message', name: 'ClipboardSetText', args: { text: text } })); }
         // Clicking the menu collapses the selection, and cut/paste act on the editor's own cursor: remember it
         // while the menu opens and put it back before handing the command over.
@@ -676,39 +729,64 @@
             } catch (e) { }
         }
         contextMenu.textContent = '';
-        // Cut and paste change the document, so reading mode only offers copy and select all.
+        function act(action) { return function () { local('ContextMenuAction', { action: action }); }; }
+        // The table tools act on the cell the caret is in, which the right-click put there (Muya's own contextmenu).
+        function editTable(action, location, what) { return function () { local('EditTable', { action: action, location: location, target: what }); }; }
+        function history(redo) { return function () { send(JSON.stringify({ type: 'message', name: 'HistoryRequested', args: { redo: redo } })); }; }
+        function copyAs(type) { return function () { restoreCursor(); local('Copy', { type: type, copyInfo: null }); }; }
+        // As Typedown's (EditorContainer.xaml): the items for the object right-clicked first - a picture's, a table's (Copy
+        // table at the top, one click; its rows and columns in a submenu), a link's, a code block's, a formula's or a
+        // diagram's - then undo and redo, then copying (Copy, Copy as > plain text, Markdown, HTML) and pasting (Paste,
+        // Paste as plain text). Reading mode offers what reading needs: nothing that changes the document. Review mode's
+        // items are not here: this edition has no review mode.
         var items = [
-            { label: menuStrings.copyContent, enabled: !!figure, hidden: !figure, run: function () { copyRichFigure(figure); } },
+            { label: menuStrings.openImageLocation, enabled: true, hidden: !object.image,
+              run: function () { send(JSON.stringify({ type: 'message', name: 'OpenImageLocation', args: { src: object.image } })); } },
+            { label: menuStrings.copyTable, enabled: true, hidden: !object.table, run: function () { local('CopyTable'); } },
+            { label: menuStrings.table, enabled: true, hidden: !object.table || readOnly, submenu: [
+                { label: menuStrings.insertRowAbove, enabled: true, run: editTable('insert', 'previous', 'row') },
+                { label: menuStrings.insertRowBelow, enabled: true, run: editTable('insert', 'next', 'row') },
+                { label: menuStrings.deleteRow, enabled: true, run: editTable('remove', 'current', 'row') },
+                { separator: true },
+                { label: menuStrings.insertColLeft, enabled: true, run: editTable('insert', 'left', 'column') },
+                { label: menuStrings.insertColRight, enabled: true, run: editTable('insert', 'right', 'column') },
+                { label: menuStrings.deleteCol, enabled: true, run: editTable('remove', 'current', 'column') }
+            ] },
+            // As a Ctrl+click opens it (the page's services/linkActions): its heading in this document, a file next to it, or
+            // the address in the browser.
+            { label: menuStrings.openLink, enabled: true, hidden: !object.link, run: act('openLink') },
+            { label: menuStrings.copyLinkAddress, enabled: true, hidden: !object.link,
+              run: function () { send(JSON.stringify({ type: 'message', name: 'ClipboardSetText', args: { text: object.link } })); } },
+            // The address chosen in the link's Markdown, to type over; removed, the link's text stays.
+            { label: menuStrings.editLink, enabled: true, hidden: !object.link || readOnly, run: act('editLink') },
+            { label: menuStrings.removeLink, enabled: true, hidden: !object.link || readOnly, run: act('removeLink') },
+            { label: menuStrings.copyCode, enabled: true, hidden: !object.code, run: act('copyCode') },
+            // As the block's copy button copies it: its Markdown, and its picture.
+            { label: menuStrings.copyFormula, enabled: true, hidden: object.block !== 'math', run: act('copyBlock') },
+            { label: menuStrings.copyDiagram, enabled: true, hidden: object.block !== 'diagram', run: act('copyBlock') },
+            { separator: true, hidden: !(object.image || object.table || object.link || object.code || object.block) },
+            // The document's one history, the host's (as Ctrl+Z in the page: HistoryRequested).
+            { label: menuStrings.undo, enabled: true, hidden: readOnly, run: history(false) },
+            { label: menuStrings.redo, enabled: true, hidden: readOnly, run: history(true) },
+            { separator: true, hidden: readOnly },
+            { label: menuStrings.cut, enabled: hasSelection && !readOnly, hidden: readOnly, run: function () { if (!editorClipboard('Cut')) { copyToHost(); local('DeleteSelection'); } } },
             // The editor's own copy puts Markdown and HTML on the clipboard (the host's SetClipboard), which keeps
             // bold, code and links across a copy/paste; plain text is the fallback when there is no editor.
             { label: menuStrings.copy, enabled: hasSelection, run: function () { if (!editorClipboard('Copy')) copyToHost(); } },
-            // The text as it reads, without Markdown (the editor's services/plainText); not in source mode, where the
-            // text is the Markdown.
-            { label: menuStrings.copyAsPlainText, enabled: hasSelection, hidden: !muya || !!document.querySelector('.CodeMirror'),
-              run: function () { restoreCursor(); local('Copy', { type: 'copyAsPlainText', copyInfo: null }); } },
-            { label: menuStrings.cut, enabled: hasSelection && !readOnly, hidden: readOnly, run: function () { if (!editorClipboard('Cut')) { copyToHost(); local('DeleteSelection'); } } },
+            // The text as it reads, without Markdown (the editor's services/plainText), as Markdown, as HTML; not in source
+            // mode, where the text is the Markdown.
+            { label: menuStrings.copyAs, enabled: hasSelection, hidden: !muya || source, submenu: [
+                { label: menuStrings.plainText, enabled: true, run: copyAs('copyAsPlainText') },
+                { label: 'Markdown', enabled: true, run: copyAs('copyAsMarkdown') },
+                { label: 'HTML', enabled: true, run: copyAs('copyAsHtml') }
+            ] },
             { label: menuStrings.paste, enabled: !readOnly, hidden: readOnly, run: function () { restoreCursor(); send(JSON.stringify({ type: 'message', name: 'ClipboardTextRequest', args: {} })); } },
+            { label: menuStrings.pasteAsPlainText, enabled: !readOnly, hidden: readOnly || source || !muya,
+              run: function () { restoreCursor(); send(JSON.stringify({ type: 'message', name: 'ClipboardTextRequest', args: { plain: true } })); } },
             { separator: true },
             { label: menuStrings.selectAll, enabled: true, run: selectAll }
         ];
-        items.forEach(function (item) {
-            if (item.hidden) return;
-            if (item.separator) {
-                var line = document.createElement('div');
-                line.style.cssText = 'height:1px;margin:4px 6px;background:var(--floatBorderColor);';
-                contextMenu.appendChild(line);
-                return;
-            }
-            var row = document.createElement('div');
-            row.textContent = item.label;
-            row.style.cssText = 'padding:6px 12px;border-radius:4px;cursor:' + (item.enabled ? 'pointer' : 'default') + ';opacity:' + (item.enabled ? '1' : '0.4') + ';';
-            if (item.enabled) {
-                row.addEventListener('mouseenter', function () { row.style.background = 'var(--floatHoverColor)'; });
-                row.addEventListener('mouseleave', function () { row.style.background = 'transparent'; });
-                row.addEventListener('mouseup', function (e) { e.preventDefault(); e.stopPropagation(); hideContextMenu(); item.run(); });
-            }
-            contextMenu.appendChild(row);
-        });
+        fillMenu(contextMenu, items, false);
         contextMenu.style.display = 'block';
         // keep it inside the window
         var rect = contextMenu.getBoundingClientRect();
@@ -716,15 +794,92 @@
         contextMenu.style.top = Math.min(y, Math.max(0, window.innerHeight - rect.height - 4)) + 'px';
     }
 
+    function fillMenu(box, items, nested) {
+        var last = null;
+        items.forEach(function (item) {
+            if (item.hidden) return;
+            if (item.separator) {
+                if (!last || last.separator) return; // none at the top, none twice
+                var line = document.createElement('div');
+                line.style.cssText = 'height:1px;margin:4px 6px;background:var(--floatBorderColor);';
+                line.separator = true;
+                box.appendChild(line);
+                last = line;
+                return;
+            }
+            var row = document.createElement('div');
+            row.textContent = item.label;
+            row.dataset.item = item.label;
+            row.style.cssText = 'padding:6px 12px;border-radius:4px;white-space:nowrap;cursor:' + (item.enabled ? 'pointer' : 'default') + ';opacity:' + (item.enabled ? '1' : '0.4') + ';';
+            if (item.submenu) {
+                row.style.display = 'flex';
+                row.style.justifyContent = 'space-between';
+                row.style.gap = '16px';
+                var arrow = document.createElement('span');
+                arrow.textContent = '›';
+                row.appendChild(arrow);
+            }
+            row.addEventListener('mouseenter', function () {
+                if (item.enabled) row.style.background = 'var(--floatHoverColor)';
+                if (nested) return;
+                if (item.submenu && item.enabled) showSubmenu(row, item.submenu);
+                else if (contextSubmenu) contextSubmenu.style.display = 'none';
+            });
+            row.addEventListener('mouseleave', function () { row.style.background = 'transparent'; });
+            if (item.enabled) {
+                row.addEventListener('mouseup', function (e) {
+                    e.preventDefault(); e.stopPropagation();
+                    if (item.submenu) { showSubmenu(row, item.submenu); return; }
+                    hideContextMenu(); item.run();
+                });
+            }
+            box.appendChild(row);
+            last = row;
+        });
+        if (last && last.separator) last.remove();
+    }
+
+    // A submenu beside its row, on the right, or on the left where the window has no room.
+    function showSubmenu(row, items) {
+        if (!contextSubmenu) {
+            contextSubmenu = document.createElement('div');
+            contextSubmenu.id = 'uno-context-submenu';
+            contextSubmenu.style.cssText = contextMenu.style.cssText;
+            document.body.appendChild(contextSubmenu);
+            contextSubmenu.addEventListener('mousedown', function (e) { e.preventDefault(); });
+        }
+        contextSubmenu.textContent = '';
+        fillMenu(contextSubmenu, items, true);
+        contextSubmenu.style.display = 'block';
+        var at = row.getBoundingClientRect(), box = contextSubmenu.getBoundingClientRect();
+        var left = at.right + 2;
+        if (left + box.width > window.innerWidth - 4) left = Math.max(4, at.left - box.width - 2);
+        contextSubmenu.style.left = left + 'px';
+        contextSubmenu.style.top = Math.max(4, Math.min(at.top - 4, window.innerHeight - box.height - 4)) + 'px';
+    }
+
+    function inMenu(node) {
+        return !!node && ((contextMenu && contextMenu.contains(node)) || (contextSubmenu && contextSubmenu.contains(node)));
+    }
+
     window.addEventListener('contextmenu', function (e) {
-        if (contextMenu && contextMenu.contains(e.target)) { e.preventDefault(); return; }
+        if (inMenu(e.target)) { e.preventDefault(); return; }
         e.preventDefault();
         // the editor's own handler runs too and keeps its cursor in step; only the native menu is suppressed
+        if (Date.now() - rightDown >= 1000) {
+            // From the keyboard: at the caret, once the page has taken the caret's element as the menu's object (its
+            // own listener, after this one).
+            setTimeout(function () {
+                var place = caretPlace();
+                if (place) showContextMenu(place.x, place.y, place.target);
+            }, 0);
+            return;
+        }
         showContextMenu(e.clientX, e.clientY, e.target);
         // capture: the editor stops the event from bubbling out of its container
     }, true);
     window.addEventListener('mousedown', function (e) {
-        if (contextMenu && contextMenu.style.display !== 'none' && !contextMenu.contains(e.target)) hideContextMenu();
+        if (contextMenu && contextMenu.style.display !== 'none' && !inMenu(e.target)) hideContextMenu();
     }, true);
     window.addEventListener('keydown', function (e) { if (e.key === 'Escape') hideContextMenu(); }, true);
     window.addEventListener('scroll', hideContextMenu, true);

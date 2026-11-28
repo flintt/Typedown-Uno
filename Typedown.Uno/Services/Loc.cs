@@ -30,6 +30,10 @@ public static class Loc
         ["Undo"] = "Undo", ["Redo"] = "Redo", ["Cut"] = "Cut", ["Copy"] = "Copy", ["Paste"] = "Paste",
         ["PasteAsPlainText"] = "Paste as plain text", ["DeleteSelection"] = "Delete", ["CopyAsPlainText"] = "Copy as plain text",
         ["CopyAsMarkdown"] = "Copy as Markdown", ["CopyAsHtml"] = "Copy as HTML", ["Replace"] = "Replace…",
+        // The editor's context menu (uno-bridge): Copy as > Plain text; the items for the object right-clicked.
+        ["CopyAsMenu"] = "Copy as", ["PlainTextFormat"] = "Plain text", ["CopyTable"] = "Copy table", ["TableSubmenu"] = "Table",
+        ["OpenLinkItem"] = "Open link", ["CopyLinkAddress"] = "Copy link address", ["EditLinkItem"] = "Edit link", ["RemoveLink"] = "Remove link",
+        ["CopyCodeItem"] = "Copy code", ["CopyFormulaItem"] = "Copy formula", ["CopyDiagramItem"] = "Copy diagram", ["OpenImageLocation"] = "Open image location",
         ["CmdUndo"] = "Undo", ["CmdRedo"] = "Redo", ["CmdReplace"] = "Replace",
         ["ReplaceWith"] = "Replace with", ["ReplaceAction"] = "Replace", ["ReplaceAll"] = "Replace all",
         ["LargeDocumentSourceMode"] = "A {0}k-character document opens in source mode; the View menu switches back.", ["ExportPdf"] = "Export PDF…", ["ExportImage"] = "Export picture…", ["ImageFailed"] = "The picture could not be written.", ["ImportHtml"] = "Import HTML…", ["CmdExportPdf"] = "Export PDF", ["Exporting"] = "Exporting…",

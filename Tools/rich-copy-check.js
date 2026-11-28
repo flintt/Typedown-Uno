@@ -21,7 +21,7 @@ const preload = `(() => {
   window.__last = {}; window.__rich = []; window.__copiedText = ''; window.__copyId = null; window.__messages = []; window.__invokes = [];
   const deliver = value => listeners.forEach(fn => fn({ data: JSON.stringify(value) }));
   const answers = {
-    GetSettings: { markdown: '# Blocks\\n\\n| Name | Value |\\n| --- | --- |\\n| Alpha | **Bold** |\\n\\n\`\`\`mermaid\\ngraph TD\\nA-->B\\n\`\`\`\\n\\n\`\`\`mermaid\\neventmodeling\\ntimeframe 01 ui CartUI\\ntimeframe 02 command AddItem\\ntimeframe 03 event ItemAdded\\n\`\`\`\\n\\n\`\`\`mermaid\\njourney\\n    title My working day\\n    section Go to work\\n      Make tea: 5: Me\\n\`\`\`\\n', sourceCode: false, readOnly: false, fontSize: 16, lineHeight: 1.6,
+    GetSettings: { markdown: '# Blocks\\n\\nSee [Typedown](https://example.com/td) here.\\n\\n![pic](pics/a%20b.png) and ![web](https://example.com/w.png)\\n\\n\`\`\`js\\nlet x = 1\\n\`\`\`\\n\\n| Name | Value |\\n| --- | --- |\\n| Alpha | **Bold** |\\n\\n\`\`\`mermaid\\ngraph TD\\nA-->B\\n\`\`\`\\n\\n\`\`\`mermaid\\neventmodeling\\ntimeframe 01 ui CartUI\\ntimeframe 02 command AddItem\\ntimeframe 03 event ItemAdded\\n\`\`\`\\n\\n\`\`\`mermaid\\njourney\\n    title My working day\\n    section Go to work\\n      Make tea: 5: Me\\n\`\`\`\\n', sourceCode: false, readOnly: false, fontSize: 16, lineHeight: 1.6,
       editorAreaWidth: '900px', tabSize: 4, textDirection: 'auto', mermaidRenderer: 'pele', preferLooseListItem: true,
       listIndentation: '1', tableAlignColumns: false, basePath: '/tmp', loadId: 1 },
     GetCurrentTheme: { theme: 'Light', accentColor: { r: 0, g: 120, b: 212, a: 1 },
@@ -93,14 +93,56 @@ const preload = `(() => {
       throw new Error('Timed out: ' + label + ' (' + JSON.stringify(await run('({ invokes:window.__invokes?.slice(-5).map(x => x.name), copyError:window.__unoRichCopyError, trace:window.__unoRichCopyTrace, richCount:window.__rich?.length })')) + ')');
     };
     const contextCopy = async selector => {
+      await rightClick(selector);
       await run(`(() => {
-        const el = document.querySelector(${JSON.stringify(selector)});
-        if (!el) throw new Error('missing figure');
-        el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 100, clientY: 100 }));
         const row = document.querySelector('#uno-context-menu > div');
         if (!row || row.style.opacity !== '1') throw new Error('copy content unavailable');
         row.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true }));
       })()`);
+    };
+    // Real mouse input (Chrome's own events: the right button's mousedown, then contextmenu as on Linux).
+    const mouse = async (type, x, y, button = 'left') =>
+      cdp('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'none' : button, clickCount: 1 });
+    const centre = async selector => {
+      const at = await run(`(() => {
+        const el = document.querySelector(${JSON.stringify(selector)});
+        if (!el) return null;
+        el.scrollIntoView({ block: 'center' });
+        const r = el.getBoundingClientRect();
+        return { x: r.left + Math.min(r.width / 2, 20), y: r.top + r.height / 2 };
+      })()`);
+      if (!at) throw new Error('missing ' + selector);
+      return at;
+    };
+    const rightClick = async selector => {
+      const at = await centre(selector);
+      await mouse('mouseMoved', at.x, at.y);
+      await mouse('mousePressed', at.x, at.y, 'right');
+      await mouse('mouseReleased', at.x, at.y, 'right');
+      await new Promise(r => setTimeout(r, 150));
+    };
+    const menuItems = async (menu = '#uno-context-menu') =>
+      run(`Array.from(document.querySelectorAll('${menu} > div[data-item]')).filter(r => r.offsetParent).map(r => r.dataset.item)`);
+    // An item chosen as a reader does: the pointer onto it (a submenu opens), pressed and let go.
+    const choose = async (label, menu = '#uno-context-menu') => {
+      const at = await run(`(() => {
+        const row = Array.from(document.querySelectorAll('${menu} > div[data-item]')).find(r => r.dataset.item === ${JSON.stringify(label)});
+        if (!row || row.style.display === 'none') return null;
+        const r = row.getBoundingClientRect();
+        return { x: r.left + 10, y: r.top + r.height / 2 };
+      })()`);
+      if (!at) throw new Error('no menu item ' + label + ' in ' + JSON.stringify(await menuItems(menu)));
+      await mouse('mouseMoved', at.x, at.y);
+      await new Promise(r => setTimeout(r, 50));
+      await mouse('mousePressed', at.x, at.y);
+      await mouse('mouseReleased', at.x, at.y);
+      await new Promise(r => setTimeout(r, 150));
+    };
+    const markdown = () => run('window.__typedownMuya.getMarkdown()');
+    const expectItems = (where, items, wanted, unwanted = []) => {
+      const missing = wanted.filter(w => !items.includes(w)), extra = unwanted.filter(u => items.includes(u));
+      if (missing.length || extra.length)
+        throw new Error(where + ': menu ' + JSON.stringify(items) + (missing.length ? ', missing ' + missing : '') + (extra.length ? ', should not have ' + extra : ''));
     };
     await cdp('Page.enable'); await cdp('Runtime.enable');
     await cdp('Page.addScriptToEvaluateOnNewDocument', { source: preload });
@@ -115,6 +157,94 @@ const preload = `(() => {
     if (!table.text.includes('| Alpha | **Bold** |') || !table.html.includes('<table') || !table.html.includes('<strong') || table.png)
       throw new Error('Incorrect table formats: ' + JSON.stringify(table));
     console.log('PASS table Markdown and HTML');
+
+    // The context menu by its object (Typedown's ContextMenuTarget items), with real right-clicks.
+    const plainItems = ['Undo', 'Redo', 'Cut', 'Copy', 'Copy as', 'Paste', 'Paste as plain text', 'Select all'];
+    const objectItems = ['Copy table', 'Table', 'Open link', 'Copy link address', 'Edit link', 'Remove link', 'Copy code', 'Copy formula', 'Copy diagram', 'Open image location'];
+    const escape = () => run(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+    await rightClick('#ag-editor-id h1');
+    expectItems('a heading', await menuItems(), plainItems, objectItems);
+    await escape();
+    console.log('PASS plain text: the menu has no object items');
+
+    await rightClick('#ag-editor-id figure[data-role=TABLE] td');
+    const tableItems = await menuItems();
+    expectItems('a table cell', tableItems, ['Copy table', 'Table', ...plainItems], ['Open link', 'Copy code']);
+    if (tableItems[0] !== 'Copy table') throw new Error('Copy table is not first: ' + JSON.stringify(tableItems));
+    await choose('Table');
+    expectItems('the Table submenu', await menuItems('#uno-context-submenu'),
+      ['Insert row above', 'Insert row below', 'Delete row', 'Insert column left', 'Insert column right', 'Delete column']);
+    const rowsBefore = (await markdown()).split('\n').filter(l => l.startsWith('|')).length;
+    await choose('Insert row below', '#uno-context-submenu');
+    const rowsAfter = (await markdown()).split('\n').filter(l => l.startsWith('|')).length;
+    if (rowsAfter !== rowsBefore + 1) throw new Error('Table > Insert row below: ' + rowsBefore + ' table lines, then ' + rowsAfter);
+    console.log('PASS a table: Copy table first, the Table submenu, Insert row below adds a row');
+
+    await rightClick('#ag-editor-id a[href]');
+    expectItems('a link', await menuItems(), ['Open link', 'Copy link address', 'Edit link', 'Remove link', ...plainItems], ['Copy table', 'Copy code']);
+    await run('window.__messages.length = 0');
+    await choose('Copy link address');
+    const copied = await run(`window.__messages.filter(m => m.name === 'ClipboardSetText').map(m => m.args.text)`);
+    if (JSON.stringify(copied) !== JSON.stringify(['https://example.com/td'])) throw new Error('Copy link address copied ' + JSON.stringify(copied));
+    await rightClick('#ag-editor-id a[href]');
+    await choose('Remove link');
+    await wait('link removed', `window.__typedownMuya.getMarkdown().includes('See Typedown here.')`);
+    if ((await markdown()).includes('example.com/td')) throw new Error('Remove link left the address: ' + await markdown());
+    console.log('PASS a link: its four items, Copy link address copies the address, Remove link keeps the text');
+
+    await rightClick('#ag-editor-id pre[data-role=fencecode] code');
+    expectItems('a code block', await menuItems(), ['Copy code', ...plainItems], ['Copy table', 'Open link']);
+    await run('window.__invokes.length = 0');
+    await choose('Copy code');
+    await wait('code copied', `window.__invokes.some(i => i.name === 'SetClipboard' && i.args.type === 'text/plain' && i.args.data === 'let x = 1')`);
+    console.log('PASS a code block: Copy code copies its code');
+
+    await rightClick('figure[data-role="MERMAID"] .ag-container-preview');
+    expectItems('a diagram', await menuItems(), ['Copy diagram', ...plainItems], ['Copy table', 'Copy code']);
+    await escape();
+    console.log('PASS a diagram: Copy diagram');
+
+    await rightClick('#ag-editor-id .ag-inline-image[data-raw*="pics/"]');
+    expectItems('a picture', await menuItems(), ['Open image location', ...plainItems], ['Copy table', 'Open link']);
+    await run('window.__messages.length = 0');
+    await choose('Open image location');
+    const located = await run(`window.__messages.filter(m => m.name === 'OpenImageLocation').map(m => m.args.src)`);
+    if (JSON.stringify(located) !== JSON.stringify(['pics/a%20b.png'])) throw new Error('Open image location sent ' + JSON.stringify(located));
+    await rightClick('#ag-editor-id .ag-inline-image[data-raw*="example.com"]');
+    expectItems('a picture of the web', await menuItems(), plainItems, ['Open image location']);
+    await escape();
+    console.log('PASS a picture: Open image location with its address; none for a picture of the web');
+
+    // The menu key: a contextmenu with no right button before it opens at the caret (below it, as far as the window lets
+    // it), for the caret's object.
+    await run(`(() => {
+      const a = document.querySelector('#ag-editor-id figure[data-role=TABLE] td');
+      const range = document.createRange(); range.selectNodeContents(a); range.collapse(true);
+      const s = window.getSelection(); s.removeAllRanges(); s.addRange(range);
+    })()`);
+    await new Promise(r => setTimeout(r, 1100));
+    await run(`document.querySelector('#ag-editor-id figure[data-role=TABLE] td').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))`);
+    await new Promise(r => setTimeout(r, 100));
+    const keyboard = await run(`(() => {
+      const m = document.getElementById('uno-context-menu'), r = m.getBoundingClientRect();
+      const c = document.querySelector('#ag-editor-id figure[data-role=TABLE] td').getBoundingClientRect();
+      return { shown: m.style.display !== 'none', top: r.top, left: r.left, cellBottom: Math.min(c.bottom, innerHeight - r.height - 4), cellLeft: c.left };
+    })()`);
+    expectItems('the menu key in a table', await menuItems(), ['Copy table', 'Table']);
+    if (!keyboard.shown || Math.abs(keyboard.top - keyboard.cellBottom) > 40 || Math.abs(keyboard.left - keyboard.cellLeft) > 40)
+      throw new Error('the menu key: ' + JSON.stringify(keyboard));
+    await escape();
+    console.log('PASS the menu key opens the menu at the caret, for the table it is in');
+
+    // Reading mode: nothing that changes the document.
+    await run(`window.__unoDeliver(JSON.stringify({ name: 'SettingsChanged', args: { readOnly: true } }))`);
+    await new Promise(r => setTimeout(r, 300));
+    await rightClick('#ag-editor-id figure[data-role=TABLE] td');
+    expectItems('a table in reading mode', await menuItems(), ['Copy table', 'Copy', 'Select all'], ['Table', 'Undo', 'Cut', 'Paste', 'Paste as plain text']);
+    await escape();
+    await run(`window.__unoDeliver(JSON.stringify({ name: 'SettingsChanged', args: { readOnly: false } }))`);
+    await new Promise(r => setTimeout(r, 300));
+    console.log('PASS reading mode: Copy table, no edits');
     await wait('diagram preview', '!!document.querySelector("figure .ag-container-preview svg")');
     const previewSize = await run(`(() => {
       const svg = document.querySelector('figure[data-role="MERMAID"] .ag-container-preview svg');
@@ -158,9 +288,9 @@ const preload = `(() => {
     await run(`window.__unoDeliver(JSON.stringify({ name: 'RenderXhtml', args: { token: 42, diagramsAsPictures: true } }))`);
     await wait('rendered XHTML', 'window.__last?.RenderedXhtml?.token === 42');
     const exported = await run(`({ error: window.__last.RenderedXhtml.error, pictures: (window.__last.RenderedXhtml.xhtml?.match(/<img /g) || []).length, svgs: (window.__last.RenderedXhtml.xhtml?.match(/<svg/g) || []).length })`);
-    if (exported.error || exported.pictures !== 3 || exported.svgs !== 0)
+    if (exported.error || exported.pictures !== 5 || exported.svgs !== 0)
       throw new Error('Diagram XHTML is missing pictures: ' + JSON.stringify(exported));
-    console.log('PASS three diagram pictures in exported XHTML');
+    console.log('PASS three diagram pictures in exported XHTML (and the two pictures of the text)');
     if (!await run('document.querySelector(\'figure[data-role="MERMAID"] .ag-container-preview svg\')?.getAttribute("style")?.includes("--pele-bg")'))
       throw new Error('Pele did not render the starting diagram');
     await run('window.__mermaidWrapper = window.mermaid; window.__unoDeliver(JSON.stringify({ name: "SettingsChanged", args: { mermaidRenderer: "mermaid" } }))');

@@ -461,6 +461,22 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
         cut = Loc.Get("Cut"),
         paste = Loc.Get("Paste"),
         selectAll = Loc.Get("SelectAll"),
+        undo = Loc.Get("Undo"),
+        redo = Loc.Get("Redo"),
+        copyAs = Loc.Get("CopyAsMenu"),
+        plainText = Loc.Get("PlainTextFormat"),
+        pasteAsPlainText = Loc.Get("PasteAsPlainText"),
+        // the items for the object right-clicked (uno-bridge's menuObject)
+        copyTable = Loc.Get("CopyTable"),
+        table = Loc.Get("TableSubmenu"),
+        openLink = Loc.Get("OpenLinkItem"),
+        copyLinkAddress = Loc.Get("CopyLinkAddress"),
+        editLink = Loc.Get("EditLinkItem"),
+        removeLink = Loc.Get("RemoveLink"),
+        copyCode = Loc.Get("CopyCodeItem"),
+        copyFormula = Loc.Get("CopyFormulaItem"),
+        copyDiagram = Loc.Get("CopyDiagramItem"),
+        openImageLocation = Loc.Get("OpenImageLocation"),
         // the floating tools the page draws for the editor
         duplicate = Loc.Get("Duplicate"),
         insertBefore = Loc.Get("InsertBefore"),
@@ -684,6 +700,13 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
         t.Handle("OpenNewWindow", async args =>
         {
             var href = args?.GetValue<string>();
+            // A link followed (Ctrl+click, the context menu's Open link - the page's services/linkActions): an address of
+            // the web in the browser, as Typedown's MarkdownEditor.OpenNewWindow; only a file next to the document opened here.
+            if (Uri.TryCreate(href, UriKind.Absolute, out var web) && web.Scheme is "http" or "https" or "mailto")
+            {
+                try { await Launcher.LaunchUriAsync(web); } catch (Exception ex) { Services.Log.Error("open link", ex); }
+                return null;
+            }
             if (!string.IsNullOrEmpty(href) && tabs != null)
             {
                 var path = Path.IsPathRooted(href) ? href : Path.GetFullPath(Path.Combine(document!.BasePath, href));
@@ -917,8 +940,26 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
                 break;
             case "ClipboardTextRequest":
                 // Paste from the page's context menu: WebKit refuses execCommand('paste'), so the host reads the
-                // clipboard and hands the text to the editor's own paste handler.
-                DispatcherQueue.TryEnqueue(async () => await PasteClipboardTextAsync());
+                // clipboard and hands the text to the editor's own paste handler. Paste as plain text: the text alone.
+                var plainPaste = args?["plain"]?.GetValue<bool>() == true;
+                DispatcherQueue.TryEnqueue(async () => { if (plainPaste) await PasteAsPlainTextAsync(); else await PasteClipboardTextAsync(); });
+                break;
+            case "OpenImageLocation":
+                // The context menu on a picture: the folder it is in, as Typedown's Open Image Location (the document
+                // unchanged). Only a file on this computer: the page offers it for no web or embedded picture.
+                var imageSrc = args?["src"]?.GetValue<string>();
+                var imageBase = document?.BasePath;
+                DispatcherQueue.TryEnqueue(() =>
+                {
+                    var imageFile = LocalImagePath(imageSrc, imageBase);
+                    if (imageFile == null || !File.Exists(imageFile)) { SetStatus(Loc.Get("LoadImageFail")); return; }
+                    Services.Log.Write("context menu: open image location");
+                    OpenContainingFolder(imageFile);
+                });
+                break;
+            case "KeyboardContextMenu":
+                // The menu key or Shift+F10 in the page: uno-bridge opens its menu at the caret itself (Typedown's host
+                // opens its own there on this message).
                 break;
             case "ImagePasted":
                 var dataUrl = args?["dataUrl"]?.GetValue<string>();
@@ -3319,6 +3360,20 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
     }
 
     private static void OpenContainingFolder(string path) => OpenPath(Path.GetDirectoryName(path));
+
+    /// <summary>A picture's address in the Markdown as a file on this computer: file:// or a path, relative to the document's folder.</summary>
+    internal static string? LocalImagePath(string? src, string? basePath)
+    {
+        if (string.IsNullOrWhiteSpace(src)) return null;
+        try
+        {
+            if (Uri.TryCreate(src, UriKind.Absolute, out var uri) && !(OperatingSystem.IsWindows() && src.Length > 1 && src[1] == ':'))
+                return uri.IsFile ? uri.LocalPath : null;
+            var path = Uri.UnescapeDataString(src.Split('?', '#')[0]);
+            return Path.GetFullPath(Path.IsPathRooted(path) ? path : Path.Combine(basePath ?? Environment.CurrentDirectory, path));
+        }
+        catch (Exception) { return null; }
+    }
 
     private static void OpenPath(string? path)
     {
