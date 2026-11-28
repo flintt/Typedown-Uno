@@ -453,14 +453,19 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
         if (document == null) return;
         var culture = InterfaceCulture();
         var state = document.FilePath == null && document.Saved ? "" : Loc.Get(document.Saved ? "SaveStateSaved" : "SaveStateUnsaved");
-        SaveStateText.Text = state + (lastSaved is { } when && state.Length > 0 ? " \u00B7 " + RecentTime.Format(when, DateTime.Now, culture) : "");
+        var shown = state + (lastSaved is { } when && state.Length > 0 ? " \u00B7 " + RecentTime.Format(when, DateTime.Now, culture) : "");
+        // In the log as it changes (a state and a time, nothing of the document): what the desktop check reads.
+        if (shown != SaveStateText.Text) Services.Log.Write($"status bar: save state '{shown}'");
+        SaveStateText.Text = shown;
         ToolTipService.SetToolTip(SaveStateText, lastSaved is { } saved ? Loc.Format("SaveStateLastSaved", saved.ToString("F", culture)) : null);
     }
 
     // The zoom's percent, and each button's tip with its shortcut as set now.
     private void ShowZoom()
     {
-        ZoomResetButton.Content = $"{EditorZoom.Percent(settings.FontSize)}%";
+        var percent = $"{EditorZoom.Percent(settings.FontSize)}%";
+        if (ZoomResetButton.Content as string != percent) Services.Log.Write($"status bar: zoom {percent}");
+        ZoomResetButton.Content = percent;
         void Tip(FrameworkElement button, string key, ShortcutCommand command)
         {
             var keys = settings.Shortcuts.Get(command).ToString();

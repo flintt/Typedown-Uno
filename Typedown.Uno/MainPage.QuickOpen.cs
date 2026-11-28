@@ -53,7 +53,7 @@ public sealed partial class MainPage
             "<StackPanel Padding='0,4'><TextBlock Text='{Binding Name}' TextTrimming='CharacterEllipsis'/>" +
             "<TextBlock Text='{Binding Relative}' FontSize='12' Opacity='0.65' TextTrimming='CharacterEllipsis'/></StackPanel></DataTemplate>");
         var status = new TextBlock { FontSize = 12, Opacity = 0.65 };
-        var content = new Grid { Width = 520, RowSpacing = 8 };
+        var content = new Grid { Width = 480, RowSpacing = 8 };
         content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });

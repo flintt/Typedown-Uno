@@ -74,8 +74,9 @@ bottom() {
 }
 setting() { python3 -c 'import json,sys; print(str(json.load(open(sys.argv[1])).get("HideDone","absent")).lower())' "$SET" 2>/dev/null; }
 folds() { grep -o 'hide done: folds: [0-9]* folded' "$LOG" | tail -1 | grep -o '[0-9]*'; }
-# View > Hide done items.
-menu() { xdotool mousemove 310 48 click 1; sleep 1.2; xdotool mousemove 382 215 click 1; sleep 2; }
+# View > Hide done items. The menu given 2 s to open: with the zoom items it is three rows longer, and on a loaded machine
+# 1.2 s was at times too short and the click on the item was lost (1 run in 3 on nuc).
+menu() { xdotool mousemove 310 48 click 1; sleep 2; xdotool mousemove 382 215 click 1; sleep 2; }
 
 # 1. Off by default: everything shown.
 start first
