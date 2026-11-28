@@ -238,8 +238,9 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
         {
             if (startupFile != null)
             {
-                await tabs.OpenFileAsync(startupFile);
-                foreach (var more in options.MoreFiles ?? Array.Empty<string>()) await tabs.OpenFileAsync(more);
+                // One after another, each waiting for the one before (TabsViewModel.OpenFilesAsync): opened straight off,
+                // one was refused while the tab strip's selection of its own was taken for a tab change.
+                await tabs.OpenFilesAsync(new[] { startupFile }.Concat(options.MoreFiles ?? Array.Empty<string>()));
             }
             else
             {
@@ -1166,13 +1167,19 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
     // ---- images and drops ---------------------------------------------------------------------------------------
 
     /// <summary>Documents are opened as tabs; images are stored next to the document and linked.</summary>
-    /// <summary>Opens a file handed over by another launch of the program (see <see cref="Services.SingleInstance"/>).</summary>
-    public async Task OpenExternalFileAsync(string path)
+    /// <summary>
+    /// Opens files handed over by another launch of the program (see <see cref="Services.SingleInstance"/>), one after
+    /// another (TabsViewModel.OpenFilesAsync). Handed over while this window is still starting, they wait for its own
+    /// documents first (30 s at most): before, they were dropped, the window's tabs not made yet.
+    /// </summary>
+    public async Task OpenExternalFilesAsync(IReadOnlyList<string> paths)
     {
-        if (tabs == null || !File.Exists(path)) return;
+        if (await Task.WhenAny(documentsStaged.Task, Task.Delay(TimeSpan.FromSeconds(30))) != documentsStaged.Task)
+            Services.Log.Write("open handed-over files: the window not ready after 30 s; tried anyway");
+        if (tabs == null) { Services.Log.Write($"open handed-over files: no document model; {paths.Count} file(s) not opened"); return; }
         try
         {
-            await tabs.OpenFileAsync(path);
+            await tabs.OpenFilesAsync(paths.Where(File.Exists));
         }
         catch (Exception ex)
         {
@@ -1203,7 +1210,8 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
                 }
                 else if (File.Exists(path))
                 {
-                    await tabs.OpenFileAsync(path);
+                    // Several dropped together: each waits for the one before (TabsViewModel.OpenFilesAsync).
+                    await tabs.OpenFilesAsync(new[] { path });
                 }
             }
             catch (Exception ex)

@@ -135,6 +135,7 @@ public partial class App : Application
             }
             var page = (window.Content as Frame)?.Content as MainPage;
             var front = window;
+            var here = new List<string>();
             foreach (var file in files)
             {
                 // Open in a window already (this one or another): that window comes to the front with its tab, and
@@ -146,10 +147,14 @@ public partial class App : Application
                 }
                 front = window;
                 if (page != null && Services.AppSettings.Current.OpenFilesInNewTab)
-                    await page.OpenExternalFileAsync(file);
+                    here.Add(file);
                 else
                     CreateWindow(file);
             }
+            // This window's files together, one after another, each waiting for the one before and for the window's own
+            // startup (MainPage.OpenExternalFilesAsync): one at a time from here, a file handed over while the one before
+            // it was still being read in, or the window still starting, was refused or dropped (launch-files-check).
+            if (here.Count > 0) await page!.OpenExternalFilesAsync(here);
             front.Activate();
         });
     }

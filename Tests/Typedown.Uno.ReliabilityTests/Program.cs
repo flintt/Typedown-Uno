@@ -536,6 +536,24 @@ try
         "kept copy: written in Backup/Kept as it was, a second one beside the first");
     Check(AutoBackup.KeptFolder.StartsWith(root), "kept copy: in the app's data folder");
 
+    // Another launch's files handed over (SingleInstance): a list longer than one read of the socket comes whole, every
+    // file in its order, the last one not cut short - one Receive took what had come so far and dropped the rest.
+    if (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
+    {
+        var runtime = Path.Combine(root, "run");
+        Directory.CreateDirectory(runtime);
+        Environment.SetEnvironmentVariable("XDG_RUNTIME_DIR", runtime);
+        var handed = new TaskCompletionSource<IReadOnlyList<string>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        SingleInstance.FilesRequested += files => handed.TrySetResult(files);
+        Check(!SingleInstance.HandOff(new[] { "/nobody/listens.md" }), "hand-off: with no instance running, this launch serves");
+        SingleInstance.Listen();
+        var many = Enumerable.Range(0, 3000).Select(i => $"/home/someone/Documents/a folder with a long name {i:D4}/笔记 {i:D4}.md").ToList();
+        var sent = SingleInstance.HandOff(many);
+        var arrived = await Task.WhenAny(handed.Task, Task.Delay(10000)) == handed.Task ? handed.Task.Result : null;
+        Check(sent && arrived != null && arrived.SequenceEqual(many),
+            $"hand-off: {many.Count} files ({Encoding.UTF8.GetByteCount(string.Join("\n", many)) / 1024} KB) arrive whole and in order (got {arrived?.Count ?? 0}, the last '{arrived?.LastOrDefault()}')");
+    }
+
     // The theme designer through a loopback address (a Snap or Flatpak browser may not read ~/.local/share): the page
     // at the address given, nothing without the random token in the path, and the newest page under its name.
     using (var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) })

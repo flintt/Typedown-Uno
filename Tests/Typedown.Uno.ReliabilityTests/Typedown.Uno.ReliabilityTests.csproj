@@ -20,6 +20,8 @@
     <Compile Include="../../Typedown.Uno/Services/LocalPageServer.cs" Link="Services/LocalPageServer.cs" />
     <Compile Include="../../Typedown.Uno/Services/QuickOpen.cs" Link="Services/QuickOpen.cs" />
     <Compile Include="../../Typedown.Uno/Services/EditorZoom.cs" Link="Services/EditorZoom.cs" />
+    <Compile Include="../../Typedown.Uno/Services/SingleInstance.cs" Link="Services/SingleInstance.cs" />
+    <Compile Include="../../Typedown.Uno/Services/ExitCleanup.cs" Link="Services/ExitCleanup.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="UTF.Unknown" />
