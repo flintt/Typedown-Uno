@@ -124,6 +124,7 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
         this.InitializeComponent();
         FavoritesList.ItemsSource = favoriteItems;
         RefreshFavoritesPane();
+        HookOutlineDrag();
         // The menu items show their shortcuts; the page's accelerators need no tooltips of their own (Ctrl+, read
         // "Ctrl+None" in one).
         KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
@@ -956,6 +957,11 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
                     Services.Log.Write("context menu: open image location");
                     OpenContainingFolder(imageFile);
                 });
+                break;
+            case "SectionMoved":
+                // A heading dragged in the outline (MoveSection): moved, or refused and why.
+                var sectionReply = args?.DeepClone();
+                DispatcherQueue.TryEnqueue(() => OnSectionMoved(sectionReply));
                 break;
             case "KeyboardContextMenu":
                 // The menu key or Shift+F10 in the page: uno-bridge opens its menu at the caret itself (Typedown's host
@@ -2133,6 +2139,8 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
 
     private async void OnOutlineItemClick(object sender, ItemClickEventArgs e)
     {
+        // Not the button let go at the end of a drag (MainPage.OutlineDrag.cs): that moved a section.
+        if (outlineDragging || outlineDragEnded) return;
         if (e.ClickedItem is OutlineItem item) await Post("ScrollTo", new { slug = item.Slug });
     }
 

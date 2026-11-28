@@ -52,6 +52,9 @@ public static class Loc
         ["SidePane"] = "Side pane", ["Theme"] = "Theme", ["ThemeSystem"] = "System", ["ThemeLight"] = "Light", ["ThemeDark"] = "Dark", ["ThemeBlack"] = "Black",
         ["Help"] = "Help", ["About"] = "About",
         ["Files"] = "Files", ["Outline"] = "Outline", ["Search"] = "Search", ["SearchPlaceholder"] = "Search in folder…", ["NoFolder"] = "No folder open",
+        // A heading dragged in the outline and its section not moved (MainPage.OutlineDrag.cs).
+        ["OutlineMoveTooDeepNamed"] = "Not moved: “{0}” is a level {1} heading and would become level {2}, but Markdown has only six levels. Raise its level first, then drag again.",
+        ["OutlineMoveTooDeep"] = "Not moved: a heading would go past level 6.", ["OutlineMoveIntoItself"] = "Not moved: a section can't go into itself.",
         ["FindResultsTitle"] = "Search in document", ["FindResultsCapped"] = "{0} matches (first {1} shown)",
         ["NoHeadings"] = "No headings", ["NoResults"] = "No results", ["Results"] = "{1} matches in {0} files",
         ["SearchNames"] = "Filename matches", ["SearchContents"] = "Content matches", ["SearchHits"] = "{0} results", ["SearchAlsoInContent"] = "Also in content",
