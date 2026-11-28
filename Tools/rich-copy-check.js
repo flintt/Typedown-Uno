@@ -91,15 +91,12 @@ const preload = `(() => {
         if (await run(expression)) return;
         await new Promise(r => setTimeout(r, 100));
       }
-      throw new Error('Timed out: ' + label + ' (' + JSON.stringify(await run('({ invokes:window.__invokes?.slice(-5).map(x => x.name), copyError:window.__unoRichCopyError, trace:window.__unoRichCopyTrace, richCount:window.__rich?.length })')) + ')');
+      throw new Error('Timed out: ' + label + ' (' + JSON.stringify(await run('({ invokes:window.__invokes?.slice(-5).map(x => x.name), copyError:window.__unoRichCopyError, trace:window.__unoRichCopyTrace, richCount:window.__rich?.length, menu:Array.from(document.querySelectorAll("#uno-context-menu > div[data-item]")).filter(r => r.offsetParent).map(r => r.dataset.item) })')) + ')');
     };
+    // The table's own item, chosen by its name as a reader would (not the menu's first row, whatever that is).
     const contextCopy = async selector => {
       await rightClick(selector);
-      await run(`(() => {
-        const row = document.querySelector('#uno-context-menu > div');
-        if (!row || row.style.opacity !== '1') throw new Error('copy content unavailable');
-        row.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true }));
-      })()`);
+      await choose('Copy table');
     };
     // Real mouse input (Chrome's own events: the right button's mousedown, then contextmenu as on Linux).
     const mouse = async (type, x, y, button = 'left') =>
