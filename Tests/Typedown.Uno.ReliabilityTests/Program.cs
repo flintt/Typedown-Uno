@@ -148,6 +148,36 @@ try
     Check(session?.Documents.Count == 2 && session.Documents[1].DocumentId == secondDraft && session.ActiveIndex == 1,
         "session preserves multiple untitled document ids and the active tab");
 
+    // The session read at start with a file on a place that does not answer (an offline network share): each file
+    // looked for once, all together, for 1.5 s at most; the file gone dropped, the one not answering kept.
+    var hereFile = Path.Combine(root, "here.md");
+    await File.WriteAllTextAsync(hereFile, "x");
+    var goneFile = Path.Combine(root, "gone.md");
+    var offlineFile = "/mnt/offline-share/notes.md";
+    var looked = 0;
+    SessionMemory.FileExists = path =>
+    {
+        Interlocked.Increment(ref looked);
+        if (path == offlineFile) { Thread.Sleep(10000); return false; }
+        return File.Exists(path);
+    };
+    SessionMemory.Save(new[]
+    {
+        new SessionMemory.DocumentEntry { FilePath = goneFile },
+        new SessionMemory.DocumentEntry { FilePath = offlineFile },
+        new SessionMemory.DocumentEntry { FilePath = hereFile },
+    }, 2, root);
+    await SessionMemory.FlushAsync();
+    var restoreClock = System.Diagnostics.Stopwatch.StartNew();
+    var slowSession = SessionMemory.Load();
+    restoreClock.Stop();
+    SessionMemory.FileExists = File.Exists;
+    Check(restoreClock.Elapsed < TimeSpan.FromSeconds(3), $"session: a place not answering does not hold the start (Load took {restoreClock.Elapsed.TotalSeconds:0.0} s)");
+    Check(slowSession != null && slowSession.Documents.Select(d => d.FilePath).SequenceEqual(new[] { offlineFile, hereFile }),
+        "session: the file gone dropped, the one not answering kept");
+    Check(slowSession?.ActiveIndex == 1, "session: the active document followed");
+    Check(looked == 3, $"session: each file looked for once ({looked})");
+
     // A file put back to an older save of this window's (a sync folder writing the server's copy over the save): known
     // by the hashes of the last 20 writes per file, not the last one; the last write, or a text never written, is an
     // ordinary change.
