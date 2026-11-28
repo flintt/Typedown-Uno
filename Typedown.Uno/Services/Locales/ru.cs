@@ -419,5 +419,8 @@ public static partial class LocaleTables
         ["CmdZoomIn"] = "Увеличить",
         ["CmdZoomOut"] = "Уменьшить",
         ["CmdResetZoom"] = "Сбросить масштаб",
+        ["NewFromClipboard"] = "Создать из буфера обмена",
+        ["CmdNewFromClipboard"] = "Создать из буфера обмена",
+        ["NoClipboardText"] = "В буфере обмена нет текста.",
     };
 }

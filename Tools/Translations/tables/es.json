@@ -411,5 +411,8 @@
   "ResetZoom": "Restablecer zoom",
   "CmdZoomIn": "Acercar",
   "CmdZoomOut": "Alejar",
-  "CmdResetZoom": "Restablecer zoom"
+  "CmdResetZoom": "Restablecer zoom",
+  "NewFromClipboard": "Nuevo desde el portapapeles",
+  "CmdNewFromClipboard": "Nuevo desde el portapapeles",
+  "NoClipboardText": "No hay texto en el portapapeles."
 }

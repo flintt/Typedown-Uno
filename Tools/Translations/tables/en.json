@@ -411,5 +411,8 @@
   "ResetZoom": "Reset zoom",
   "CmdZoomIn": "Zoom in",
   "CmdZoomOut": "Zoom out",
-  "CmdResetZoom": "Reset zoom"
+  "CmdResetZoom": "Reset zoom",
+  "NewFromClipboard": "New from clipboard",
+  "CmdNewFromClipboard": "New from clipboard",
+  "NoClipboardText": "There is no text on the clipboard."
 }

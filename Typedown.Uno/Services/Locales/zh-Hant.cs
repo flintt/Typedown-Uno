@@ -419,5 +419,8 @@ public static partial class LocaleTables
         ["CmdZoomIn"] = "放大",
         ["CmdZoomOut"] = "縮小",
         ["CmdResetZoom"] = "重設縮放",
+        ["NewFromClipboard"] = "從剪貼簿新增",
+        ["CmdNewFromClipboard"] = "從剪貼簿新增",
+        ["NoClipboardText"] = "剪貼簿裡沒有文字。",
     };
 }

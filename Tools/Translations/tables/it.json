@@ -411,5 +411,8 @@
   "ResetZoom": "Reimposta zoom",
   "CmdZoomIn": "Ingrandisci",
   "CmdZoomOut": "Riduci",
-  "CmdResetZoom": "Reimposta zoom"
+  "CmdResetZoom": "Reimposta zoom",
+  "NewFromClipboard": "Nuovo dagli appunti",
+  "CmdNewFromClipboard": "Nuovo dagli appunti",
+  "NoClipboardText": "Negli appunti non c'è testo."
 }

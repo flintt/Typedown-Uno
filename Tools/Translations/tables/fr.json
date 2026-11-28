@@ -411,5 +411,8 @@
   "ResetZoom": "Réinitialiser le zoom",
   "CmdZoomIn": "Zoom avant",
   "CmdZoomOut": "Zoom arrière",
-  "CmdResetZoom": "Réinitialiser le zoom"
+  "CmdResetZoom": "Réinitialiser le zoom",
+  "NewFromClipboard": "Nouveau depuis le presse-papiers",
+  "CmdNewFromClipboard": "Nouveau depuis le presse-papiers",
+  "NoClipboardText": "Le presse-papiers ne contient pas de texte."
 }

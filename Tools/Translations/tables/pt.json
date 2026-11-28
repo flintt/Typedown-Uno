@@ -411,5 +411,8 @@
   "ResetZoom": "Redefinir zoom",
   "CmdZoomIn": "Ampliar",
   "CmdZoomOut": "Reduzir",
-  "CmdResetZoom": "Redefinir zoom"
+  "CmdResetZoom": "Redefinir zoom",
+  "NewFromClipboard": "Novo da área de transferência",
+  "CmdNewFromClipboard": "Novo da área de transferência",
+  "NoClipboardText": "Não há texto na área de transferência."
 }

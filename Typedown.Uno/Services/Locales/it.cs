@@ -419,5 +419,8 @@ public static partial class LocaleTables
         ["CmdZoomIn"] = "Ingrandisci",
         ["CmdZoomOut"] = "Riduci",
         ["CmdResetZoom"] = "Reimposta zoom",
+        ["NewFromClipboard"] = "Nuovo dagli appunti",
+        ["CmdNewFromClipboard"] = "Nuovo dagli appunti",
+        ["NoClipboardText"] = "Negli appunti non c'è testo.",
     };
 }

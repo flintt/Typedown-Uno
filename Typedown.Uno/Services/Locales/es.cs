@@ -419,5 +419,8 @@ public static partial class LocaleTables
         ["CmdZoomIn"] = "Acercar",
         ["CmdZoomOut"] = "Alejar",
         ["CmdResetZoom"] = "Restablecer zoom",
+        ["NewFromClipboard"] = "Nuevo desde el portapapeles",
+        ["CmdNewFromClipboard"] = "Nuevo desde el portapapeles",
+        ["NoClipboardText"] = "No hay texto en el portapapeles.",
     };
 }

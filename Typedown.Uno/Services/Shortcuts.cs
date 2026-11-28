@@ -6,7 +6,7 @@ namespace Typedown.Uno.Services;
 /// <summary>A shell command that can be bound to a key.</summary>
 public enum ShortcutCommand
 {
-    NewTab, NewWindow, Open, OpenFolder, QuickOpen, Save, SaveAs, ExportHtml, ExportPdf, Print, ShareHedgeDoc, UploadLocalImages, Settings, CloseTab, Exit,
+    NewTab, NewWindow, NewFromClipboard, Open, OpenFolder, QuickOpen, Save, SaveAs, ExportHtml, ExportPdf, Print, ShareHedgeDoc, UploadLocalImages, Settings, CloseTab, Exit,
     Undo, Redo, Find, FindNext, FindPrevious, Replace, SearchInFolder, SelectAll,
     NextTab, PreviousTab, SidePane, ReadingMode, SourceCode, InsertImage, FullScreen, ZoomIn, ZoomOut, ResetZoom,
 }
@@ -91,6 +91,8 @@ public sealed class ShortcutMap
     {
         [ShortcutCommand.NewTab] = Shortcut.Parse("Ctrl+N"),
         [ShortcutCommand.NewWindow] = Shortcut.Parse("Ctrl+Shift+N"),
+        // As Typedown's: free in the app and the editor page; not Ctrl+Alt+N (Ctrl+Alt is AltGr on Polish keyboards and others).
+        [ShortcutCommand.NewFromClipboard] = Shortcut.Parse("Alt+Shift+N"),
         [ShortcutCommand.Open] = Shortcut.Parse("Ctrl+O"),
         [ShortcutCommand.OpenFolder] = Shortcut.Parse("Ctrl+Shift+O"),
         // Ctrl+P: quick open, as in Typedown (and VS Code, Sublime); printing is Alt+Shift+P there and here.

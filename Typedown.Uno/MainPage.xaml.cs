@@ -579,30 +579,78 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
     {
         try
         {
-            var view = Clipboard.GetContent();
-            if (view == null || !view.Contains(StandardDataFormats.Text)) return;
-            var text = await view.GetTextAsync();
+            var (text, html) = await ReadClipboardForPasteAsync();
             if (string.IsNullOrEmpty(text)) return;
-            // Text copied from the editor also carries HTML; handing it over keeps bold, links and the rest,
-            // exactly as Ctrl+V does. Except for our own copy: its HTML has the pictures at their absolute file
-            // addresses (for Word), and turned back into Markdown that put C:/... where the document had a relative
-            // path. Our copy comes back as the Markdown it was copied as.
-            string? html = null;
-            var ours = lastCopiedText != null && text.Replace("\r\n", "\n") == lastCopiedText.Replace("\r\n", "\n");
-            if (!ours && view.Contains(StandardDataFormats.Html))
-            {
-                try { html = await view.GetHtmlFormatAsync(); } catch { }
-                // Windows wraps the fragment in a CF_HTML header; the editor wants the markup only.
-                var start = html?.IndexOf("<!--StartFragment-->", StringComparison.OrdinalIgnoreCase) ?? -1;
-                var end = html?.IndexOf("<!--EndFragment-->", StringComparison.OrdinalIgnoreCase) ?? -1;
-                if (start >= 0 && end > start) html = html![(start + "<!--StartFragment-->".Length)..end];
-            }
             await Post("Paste", new { type = "normal", text, html });
         }
         catch (Exception ex)
         {
             Services.Log.Error("paste from clipboard", ex);
         }
+    }
+
+    /// <summary>
+    /// The clipboard's text, and its HTML when another program put some there, as Ctrl+V pastes them. Text copied from
+    /// the editor also carries HTML; handing it over keeps bold, links and the rest. Except for our own copy: its HTML has
+    /// the pictures at their absolute file addresses (for Word), and turned back into Markdown that put C:/... where the
+    /// document had a relative path. Our copy comes back as the Markdown it was copied as.
+    /// </summary>
+    private async Task<(string? text, string? html)> ReadClipboardForPasteAsync()
+    {
+        var view = Clipboard.GetContent();
+        if (view == null || !view.Contains(StandardDataFormats.Text)) return (null, null);
+        var text = await view.GetTextAsync();
+        if (string.IsNullOrEmpty(text)) return (null, null);
+        string? html = null;
+        var ours = lastCopiedText != null && text.Replace("\r\n", "\n") == lastCopiedText.Replace("\r\n", "\n");
+        if (!ours && view.Contains(StandardDataFormats.Html))
+        {
+            try { html = await view.GetHtmlFormatAsync(); } catch { }
+            // Windows wraps the fragment in a CF_HTML header; the editor wants the markup only.
+            var start = html?.IndexOf("<!--StartFragment-->", StringComparison.OrdinalIgnoreCase) ?? -1;
+            var end = html?.IndexOf("<!--EndFragment-->", StringComparison.OrdinalIgnoreCase) ?? -1;
+            if (start >= 0 && end > start) html = html![(start + "<!--StartFragment-->".Length)..end];
+        }
+        return (text, html);
+    }
+
+    /// <summary>
+    /// File > New from clipboard (Alt+Shift+N), as Typedown's FileViewModel.NewFromClipboardAsync: a new tab, shown, with
+    /// what the clipboard holds pasted in as Ctrl+V pastes it - text as it is, a web page's formatting as Markdown - once
+    /// the page has the new document (before, the paste went into the one it had), also in reading mode (the page takes
+    /// that paste, marked intoNew, and no other there: Typedown 9e4299ecb). With no text there, it says so and makes no tab.
+    /// </summary>
+    private async Task NewFromClipboardAsync()
+    {
+        if (tabs == null || document == null) return;
+        string? text = null, html = null;
+        try { (text, html) = await ReadClipboardForPasteAsync(); }
+        catch (Exception ex) { Services.Log.Write($"new from clipboard: the clipboard could not be read: {ex.GetType().Name} {ex.Message}"); }
+        if (string.IsNullOrEmpty(text))
+        {
+            Services.Log.Write("new from clipboard: no text on the clipboard; no tab made");
+            var dialog = new ContentDialog
+            {
+                Title = Loc.Get("CmdNewFromClipboard"),
+                Content = new TextBlock { Text = Loc.Get("NoClipboardText"), TextWrapping = TextWrapping.Wrap },
+                CloseButtonText = Loc.Get("OK"),
+                XamlRoot = XamlRoot,
+                RequestedTheme = DialogTheme,
+            };
+            await ShowDialogAsync(dialog);
+            return;
+        }
+        // A blank untitled document is the new one already (File > New makes no second).
+        if (homeVisible && document.IsBlank) { homeDismissedDocumentId = document.DocumentId; homeDismissedLoadId = document.LoadId; await RefreshHomeAsync(); }
+        else await tabs.NewTabAsync();
+        if (!document.IsBlank) { Services.Log.Write("new from clipboard: no new document (a tab change under way)"); return; }
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (document.ConfirmedLoadId < document.LoadId && clock.ElapsedMilliseconds < 10000) await Task.Delay(50);
+        Services.Log.Write($"new from clipboard: the new document in the page after {clock.ElapsedMilliseconds} ms; pasting {text.Length} characters{(html != null ? " with HTML" : "")}");
+        await Post("Paste", new { type = "normal", text, html, intoNew = true });
+        await Post("TakeKeyboard", null);
+        editorHadKeyboard = true;
+        Services.WebViewCaret.Focus(EditorView);
     }
 
     /// <summary>Paste with formatting dropped: the same clipboard text, handed over without its HTML.</summary>
@@ -1479,6 +1527,7 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
         var file = new MenuBarItem { Title = Loc.Get("File") };
         file.Items.Add(Item("New", async () => await NewTabOrEditAsync(), ShortcutCommand.NewTab));
         file.Items.Add(Item("NewWindow", () => NewWindow(), ShortcutCommand.NewWindow));
+        file.Items.Add(Item("NewFromClipboard", async () => await NewFromClipboardAsync(), ShortcutCommand.NewFromClipboard));
         file.Items.Add(Item("Open", async () => await OpenFileDialogAsync(), ShortcutCommand.Open));
         file.Items.Add(Item("OpenFolder", async () => await OpenFolderDialogAsync(), ShortcutCommand.OpenFolder));
         file.Items.Add(Item("QuickOpen", async () => await QuickOpenAsync(), ShortcutCommand.QuickOpen));

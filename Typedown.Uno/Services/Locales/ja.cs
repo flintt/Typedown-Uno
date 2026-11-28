@@ -419,5 +419,8 @@ public static partial class LocaleTables
         ["CmdZoomIn"] = "拡大",
         ["CmdZoomOut"] = "縮小",
         ["CmdResetZoom"] = "ズームをリセット",
+        ["NewFromClipboard"] = "クリップボードから新規作成",
+        ["CmdNewFromClipboard"] = "クリップボードから新規作成",
+        ["NoClipboardText"] = "クリップボードにテキストがありません。",
     };
 }

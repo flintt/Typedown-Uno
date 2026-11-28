@@ -150,6 +150,8 @@ public static class Loc
         ["CmdSidePane"] = "Side pane", ["CmdReadingMode"] = "Reading mode", ["CmdSourceCode"] = "Source code mode", ["CmdInsertImage"] = "Insert image",
         ["SearchInFolder"] = "Search in folder",
         ["NewWindow"] = "New window", ["OpenInNewWindow"] = "Open in a new window", ["CmdNewWindow"] = "New window",
+        // File > New from clipboard (MainPage.NewFromClipboardAsync).
+        ["NewFromClipboard"] = "New from clipboard", ["CmdNewFromClipboard"] = "New from clipboard", ["NoClipboardText"] = "There is no text on the clipboard.",
         // File > Quick open (MainPage.QuickOpen.cs).
         ["QuickOpen"] = "Quick open…", ["CmdQuickOpen"] = "Quick open", ["QuickOpenPlaceholder"] = "Type part of a file name", ["QuickOpenNone"] = "No file found",
         ["SettingsTitle"] = "Settings", ["General"] = "General", ["Language"] = "Language", ["LangSystem"] = "System", ["Appearance"] = "Appearance", ["Editor"] = "Editor",

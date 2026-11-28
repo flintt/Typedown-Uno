@@ -419,5 +419,8 @@ public static partial class LocaleTables
         ["CmdZoomIn"] = "Zoom avant",
         ["CmdZoomOut"] = "Zoom arrière",
         ["CmdResetZoom"] = "Réinitialiser le zoom",
+        ["NewFromClipboard"] = "Nouveau depuis le presse-papiers",
+        ["CmdNewFromClipboard"] = "Nouveau depuis le presse-papiers",
+        ["NoClipboardText"] = "Le presse-papiers ne contient pas de texte.",
     };
 }

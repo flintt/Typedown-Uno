@@ -419,5 +419,8 @@ public static partial class LocaleTables
         ["CmdZoomIn"] = "Ampliar",
         ["CmdZoomOut"] = "Reduzir",
         ["CmdResetZoom"] = "Redefinir zoom",
+        ["NewFromClipboard"] = "Novo da área de transferência",
+        ["CmdNewFromClipboard"] = "Novo da área de transferência",
+        ["NoClipboardText"] = "Não há texto na área de transferência.",
     };
 }

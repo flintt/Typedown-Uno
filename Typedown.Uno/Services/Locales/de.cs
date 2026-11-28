@@ -419,5 +419,8 @@ public static partial class LocaleTables
         ["CmdZoomIn"] = "Vergrößern",
         ["CmdZoomOut"] = "Verkleinern",
         ["CmdResetZoom"] = "Zoom zurücksetzen",
+        ["NewFromClipboard"] = "Neu aus Zwischenablage",
+        ["CmdNewFromClipboard"] = "Neu aus Zwischenablage",
+        ["NoClipboardText"] = "In der Zwischenablage ist kein Text.",
     };
 }
