@@ -427,6 +427,24 @@ try
     Check(openedMeanwhile.returned == null && !openedMeanwhile.wrote && !openedMeanwhile.committed && openedMeanwhile.refused == 1 && openedMeanwhile.lockBack,
         "save as target: opened elsewhere while the save waited - asked again before the write, refused");
 
+    // Opening a file open in another window (Typedown's open flow, TryGetOpenedWindow): that window is the one shown,
+    // nothing opens a second time. Asked from window A: B has it - B; A's own file is A's to switch to (not
+    // elsewhere); a link to B's file is B's; a file open nowhere, or untitled documents, nowhere; asked from no
+    // window (another launch, Open in new window), A's own file is A's; on Linux a name differing in case is another.
+    var windowA = new object();
+    var windowB = new object();
+    var aFile = Path.Combine(root, "a.md");
+    var windows = new (object, IEnumerable<string?>)[] { (windowA, new[] { aFile, null }), (windowB, new string?[] { null, heldFile }) };
+    Check(OpenElsewhere.Holder(heldFile, windowA, windows) == windowB, "open elsewhere: a file open in window B, opened from A, is shown in B");
+    Check(OpenElsewhere.Holder(heldFile, windowB, windows) == null, "open elsewhere: opened from B itself, it is not elsewhere (B switches to its tab)");
+    Check(OpenElsewhere.Holder(aFile, windowA, windows) == null, "open elsewhere: A's own file opened from A is not elsewhere");
+    Check(OpenElsewhere.Holder(heldLink, windowA, windows) == windowB, "open elsewhere: a link to B's file is B's file");
+    Check(OpenElsewhere.Holder(Path.Combine(root, "free.md"), windowA, windows) == null, "open elsewhere: a file open nowhere opens here; untitled documents hold none");
+    Check(OpenElsewhere.Holder(aFile, null, windows) == windowA && OpenElsewhere.Holder(heldFile, null, windows) == windowB,
+        "open elsewhere: from another launch or a new window, the window that has it");
+    if (OperatingSystem.IsLinux())
+        Check(OpenElsewhere.Holder(Path.Combine(root, "HELD.md"), windowA, windows) == null, "open elsewhere: on Linux, a name differing in case is another file");
+
     // The theme designer through a loopback address (a Snap or Flatpak browser may not read ~/.local/share): the page
     // at the address given, nothing without the random token in the path, and the newest page under its name.
     using (var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) })

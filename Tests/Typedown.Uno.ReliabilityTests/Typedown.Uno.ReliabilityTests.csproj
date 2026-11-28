@@ -15,6 +15,7 @@
     <Compile Include="../../Typedown.Uno/Services/RecentWrites.cs" Link="Services/RecentWrites.cs" />
     <Compile Include="../../Typedown.Uno/Services/SaveAsRun.cs" Link="Services/SaveAsRun.cs" />
     <Compile Include="../../Typedown.Uno/Services/PathIdentity.cs" Link="Services/PathIdentity.cs" />
+    <Compile Include="../../Typedown.Uno/Services/OpenElsewhere.cs" Link="Services/OpenElsewhere.cs" />
     <Compile Include="../../Typedown.Uno/Services/CredentialStore.cs" Link="Services/CredentialStore.cs" />
     <Compile Include="../../Typedown.Uno/Services/LocalPageServer.cs" Link="Services/LocalPageServer.cs" />
   </ItemGroup>

@@ -48,10 +48,20 @@ public sealed class TabsViewModel : INotifyPropertyChanged
         return Tabs.FirstOrDefault(t => PathIdentity.Same(t.FilePath, path));
     }
 
-    /// <summary>Opens a file: an already open one becomes active; otherwise it gets a tab (reusing a blank or preview tab).</summary>
+    /// <summary>
+    /// The file is open in another window of the program, which was brought to the front with its tab: nothing opens
+    /// here (<see cref="Services.OpenElsewhere"/>). Set by the page.
+    /// </summary>
+    public Func<string, bool>? ShownElsewhere { get; set; }
+
+    /// <summary>
+    /// Opens a file: an already open one becomes active; one open in another window is shown there, false here;
+    /// otherwise it gets a tab (reusing a blank or preview tab).
+    /// </summary>
     public async Task<bool> OpenFileAsync(string path, bool preview = false)
     {
         if (RestoringSession || transitionPending) return false;
+        if (FindByPath(path) == null && ShownElsewhere?.Invoke(path) == true) return false;
         if (FindByPath(path) is { } existing)
         {
             await SwitchToAsync(existing);

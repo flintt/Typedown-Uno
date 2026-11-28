@@ -49,6 +49,20 @@ public partial class App : Application
     /// <summary>The page of each open window.</summary>
     public static IEnumerable<MainPage> Pages => windows.Select(w => (w.Content as Frame)?.Content).OfType<MainPage>();
 
+    /// <summary>
+    /// The window that has <paramref name="path"/> open, other than <paramref name="here"/>'s (any, when null), brought
+    /// to the front with the file's tab shown; null when no such window has it. Every way of opening a file asks this
+    /// first, so a file is never open in two windows (Services.OpenElsewhere; Typedown's OpenNewWindow and LoadFileNow).
+    /// </summary>
+    public static Window? ShowWhereOpen(string path, MainPage? here = null)
+    {
+        var page = Services.OpenElsewhere.Holder(path, here, Pages.Select(p => (p, p.OpenPaths())).ToList());
+        if (page == null) return null;
+        Services.Log.Write($"open: {System.IO.Path.GetFileName(path)} is open in another window; that window shown, nothing opened here");
+        page.ShowOpenFile(path);
+        return WindowFor(page.XamlRoot);
+    }
+
     /// <summary>Looks up the window a page belongs to (a page only knows its XamlRoot).</summary>
     public static Window? WindowFor(XamlRoot? root) =>
         root == null ? null : windows.FirstOrDefault(w => ReferenceEquals(w.Content?.XamlRoot, root));
@@ -106,7 +120,8 @@ public partial class App : Application
     /// Another launch handed us its arguments. With "open files in a tab" the file joins the window that is
     /// already open, which is the whole point of the setting; without it, it gets a window of its own. A launch
     /// with no file at all just brings the existing window forward. On macOS the program may be running with no
-    /// window at all (Services.MacKeepRunning); then the files get a new one, as at a fresh start.
+    /// window at all (Services.MacKeepRunning); then the files get a new one, as at a fresh start. A file open in a
+    /// window already is shown there, that window brought to the front (<see cref="ShowWhereOpen"/>).
     /// </summary>
     private static void OnFilesFromAnotherLaunch(IReadOnlyList<string> files)
     {
@@ -119,14 +134,23 @@ public partial class App : Application
                 return;
             }
             var page = (window.Content as Frame)?.Content as MainPage;
+            var front = window;
             foreach (var file in files)
             {
+                // Open in a window already (this one or another): that window comes to the front with its tab, and
+                // nothing opens a second time - a window of its own for the file gave it two documents.
+                if (ShowWhereOpen(file) is { } holder)
+                {
+                    front = holder;
+                    continue;
+                }
+                front = window;
                 if (page != null && Services.AppSettings.Current.OpenFilesInNewTab)
                     await page.OpenExternalFileAsync(file);
                 else
                     CreateWindow(file);
             }
-            window.Activate();
+            front.Activate();
         });
     }
 

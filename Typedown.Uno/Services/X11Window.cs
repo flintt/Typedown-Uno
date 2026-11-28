@@ -29,6 +29,24 @@ public static class X11Window
         IntPtr requestedType, out IntPtr actualType, out int actualFormat, out IntPtr items, out IntPtr bytesAfter, out IntPtr data);
     [DllImport(LibX11)] private static extern int XFlush(IntPtr display);
     [DllImport(LibX11)] private static extern int XGetInputFocus(IntPtr display, out IntPtr focus, out int revertTo);
+    [DllImport(LibX11)] private static extern int XSendEvent(IntPtr display, IntPtr window, bool propagate, IntPtr eventMask, ref ClientMessage message);
+    [DllImport(LibX11)] private static extern int XSelectInput(IntPtr display, IntPtr window, IntPtr eventMask);
+    [DllImport(LibX11)] private static extern int XSync(IntPtr display, bool discard);
+    [DllImport(LibX11)] private static extern bool XCheckTypedWindowEvent(IntPtr display, IntPtr window, int eventType, IntPtr xevent);
+
+    // An XClientMessageEvent, padded to the size of an XEvent (24 longs), which XSendEvent reads whole.
+    [StructLayout(LayoutKind.Sequential, Size = 192)]
+    private struct ClientMessage
+    {
+        public int Type;
+        public IntPtr Serial;
+        public int SendEvent;
+        public IntPtr Display;
+        public IntPtr Window;
+        public IntPtr MessageType;
+        public int Format;
+        public IntPtr Data0, Data1, Data2, Data3, Data4;
+    }
 
     private static IntPtr display;
 
@@ -37,6 +55,71 @@ public static class X11Window
         if (!OperatingSystem.IsLinux()) return false;
         if (display == IntPtr.Zero) display = XOpenDisplay(IntPtr.Zero);
         return display != IntPtr.Zero;
+    }
+
+    /// <summary>
+    /// Asks the window manager to bring <paramref name="window"/> to the front and give it the keyboard
+    /// (<c>_NET_ACTIVE_WINDOW</c>, as a pager asks it). Uno's Window.Activate is not enough when nothing was clicked
+    /// or typed in the program just before - a file handed over by another launch: the window manager's focus
+    /// stealing prevention leaves the window behind. Typedown on Windows does the same with SetForegroundWindow.
+    /// The request carries the X server's time: with none (CurrentTime) xfwm4 used the time of the last event it had
+    /// seen, older than the last focus change, and the X server ignored the focus it then set (2 runs in 3).
+    /// </summary>
+    public static void Activate(IntPtr window)
+    {
+        if (!EnsureDisplay() || window == IntPtr.Zero) return;
+        try
+        {
+            var root = XRootWindow(display, XDefaultScreen(display));
+            var message = new ClientMessage
+            {
+                Type = 33, // ClientMessage
+                SendEvent = 1,
+                Display = display,
+                Window = window,
+                MessageType = XInternAtom(display, "_NET_ACTIVE_WINDOW", false),
+                Format = 32,
+                Data0 = (IntPtr)2, // the request comes from a pager: honoured whatever the time of the last input
+                Data1 = ServerTime(window),
+            };
+            // SubstructureRedirectMask | SubstructureNotifyMask: the window manager listens on the root for these.
+            XSendEvent(display, root, false, (IntPtr)((1 << 20) | (1 << 19)), ref message);
+            XFlush(display);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("activate window", ex);
+        }
+    }
+
+    /// <summary>
+    /// The X server's time now, as GTK finds it: an empty append to a property of the window, and the time of the
+    /// change the server reports back. Zero (CurrentTime) when it does not come. On this connection only: Uno's own
+    /// event mask for the window is not touched.
+    /// </summary>
+    private static IntPtr ServerTime(IntPtr window)
+    {
+        const int PropertyNotify = 28;
+        var propertyChangeMask = (IntPtr)(1 << 22);
+        var xevent = Marshal.AllocHGlobal(192);
+        try
+        {
+            XSelectInput(display, window, propertyChangeMask);
+            XChangeProperty(display, window, XInternAtom(display, "_TYPEDOWN_TIME", false), XInternAtom(display, "STRING", false), 8,
+                /* PropModeAppend */ 2, Array.Empty<byte>(), 0);
+            XSync(display, false);
+            var time = IntPtr.Zero;
+            // XPropertyEvent: type, serial, send_event, display, window, atom, then the time (48 bytes in on 64-bit).
+            if (XCheckTypedWindowEvent(display, window, PropertyNotify, xevent)) time = Marshal.ReadIntPtr(xevent, 6 * IntPtr.Size);
+            XSelectInput(display, window, IntPtr.Zero);
+            XSync(display, false);
+            while (XCheckTypedWindowEvent(display, window, PropertyNotify, xevent)) { } // none left queued here
+            return time;
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(xevent);
+        }
     }
 
     /// <summary>The window the window manager says is active (<c>_NET_ACTIVE_WINDOW</c>), or zero.</summary>

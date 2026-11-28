@@ -189,6 +189,9 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
         transport = new EditorTransport(PostToEditor);
         document = new DocumentViewModel(transport, this, settings);
         tabs = new TabsViewModel(document, settings);
+        // A file open in another window is shown there, whichever way it is opened here (the Open dialog, the recent
+        // list, the folder pane, a drop, a link, a file handed over by another launch): never in two windows at once.
+        tabs.ShownElsewhere = path => App.ShowWhereOpen(path, this) != null;
         WireHistoryItems(); // the menus were built before the document existed
         document.PropertyChanged += (_, e) => DispatcherQueue.TryEnqueue(() =>
         {
@@ -3059,8 +3062,15 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
         if (quit && last && Services.MacKeepRunning.Active) Application.Current.Exit();
     }
 
-    /// <summary>Opens another window, optionally with a file already loaded.</summary>
-    private void NewWindow(string? file = null) => App.CreateWindow(file);
+    /// <summary>
+    /// Opens another window, optionally with a file already loaded. A file open in a window already (this one too) is
+    /// shown there instead: a window of its own would have come up empty, the file not opened twice.
+    /// </summary>
+    private void NewWindow(string? file = null)
+    {
+        if (file != null && App.ShowWhereOpen(file) != null) return;
+        App.CreateWindow(file);
+    }
 
     private void RegisterForAutomation()
     {
@@ -3377,6 +3387,29 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
     private IEnumerable<(string DocumentId, string? Path)> OpenDocuments() =>
         tabs == null ? Enumerable.Empty<(string, string?)>()
             : tabs.Tabs.Select(t => t == tabs.ActiveTab && document != null ? (document.DocumentId, document.FilePath) : (t.DocumentId, t.FilePath)).ToList();
+
+    /// <summary>The files of the documents open in this window (none for an untitled one).</summary>
+    public IEnumerable<string?> OpenPaths() => OpenDocuments().Select(d => d.Path);
+
+    /// <summary>
+    /// This window brought to the front with the tab of <paramref name="path"/>, which it has open, shown: an open of
+    /// the file from another window, the folder pane or another launch comes here (App.ShowWhereOpen).
+    /// </summary>
+    public void ShowOpenFile(string path)
+    {
+        window?.Activate();
+        // Asked by another launch, nothing typed in the program: the window manager would leave it behind (X11Window.Activate).
+        if (OperatingSystem.IsLinux())
+        {
+            Services.Log.Write($"open: window 0x{(long)NativeWindow():x} asked to the front");
+            Services.X11Window.Activate(NativeWindow());
+        }
+        if (tabs?.FindByPath(path) is not { } tab || tab == tabs.ActiveTab) return;
+        DispatcherQueue.TryEnqueue(async () =>
+        {
+            if (tabs.Tabs.Contains(tab) && tab != tabs.ActiveTab) await tabs.SwitchToAsync(tab);
+        });
+    }
 
     // A save as onto a file open in another tab, or in another window of the program, is refused (Services.SaveAsRun).
     public bool IsOpenElsewhere(string path, string documentId) =>
