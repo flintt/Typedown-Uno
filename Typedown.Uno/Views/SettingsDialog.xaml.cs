@@ -33,6 +33,27 @@ public sealed partial class SettingsDialog : ContentDialog
         // build them again — otherwise the dialog you changed it in is the one place still in the old language.
         settings.PropertyChanged += OnSettingsChanged;
         Closed += (_, _) => settings.PropertyChanged -= OnSettingsChanged;
+        Opened += (_, _) =>
+        {
+            FitToWindow();
+            if (XamlRoot != null) XamlRoot.Changed += OnWindowChanged;
+        };
+        Closed += (_, _) => { if (XamlRoot != null) XamlRoot.Changed -= OnWindowChanged; };
+    }
+
+    private void OnWindowChanged(XamlRoot sender, XamlRootChangedEventArgs args) => FitToWindow();
+
+    /// <summary>
+    /// The layout as wide as the window lets it be, up to its own 840 px: in a narrower window the dialog kept its width
+    /// and was cut at the window's edge - the switches gone and every description cut off at the end. Narrower, the
+    /// rows are narrower and a description wraps in its row.
+    /// </summary>
+    private void FitToWindow()
+    {
+        var width = XamlRoot?.Size.Width ?? 0;
+        if (width <= 0) return;
+        // The dialog's own padding and border, both sides.
+        Layout.Width = Math.Clamp(width - 64, 320, 840);
     }
 
     private void OnSettingsChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -279,7 +300,6 @@ public sealed partial class SettingsDialog : ContentDialog
             Text = Services.ThemeFiles.Folder,
             VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis,
-            MaxWidth = 220,
             Opacity = 0.7,
         };
         var button = new Button { Content = Loc.Get("OpenFolder") };
@@ -303,7 +323,10 @@ public sealed partial class SettingsDialog : ContentDialog
             try { await Services.ThemeFiles.OpenDesignerAsync(settings.CustomTheme); }
             catch (Exception ex) { Services.Log.Error("open theme designer", ex); }
         };
-        Add(Row("ThemeFolder", new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { path, button, designer, document } }));
+        // Under its label, the folder on a line of its own and the buttons under it: on one line beside the label, the
+        // four were wider than the row - the label squeezed to nothing (a tall empty row) and the last button cut off.
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { button, designer, document } };
+        Add(Row("ThemeFolder", new StackPanel { Spacing = 6, Children = { path, buttons } }, stacked: true));
     }
 
     private void FolderRow(string key, Func<string?> get, Action<string?> set)

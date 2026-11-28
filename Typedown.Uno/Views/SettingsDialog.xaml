@@ -3,20 +3,24 @@
                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                xmlns:local="using:Typedown.Uno.Views"
                DefaultButton="Close"
-               MinWidth="900" MaxWidth="1080">
-  <!-- WinUI caps dialogs at ~548px; the two-column layout needs more. -->
+               MaxWidth="1080">
+  <!-- WinUI caps dialogs at ~548px; the two-column layout needs more. Not a minimum over the window's width, though: in
+       a narrower window the dialog was cut at the window's right edge, the switches and the end of every description
+       with it (FitToWindow sizes the layout to the window instead). -->
   <ContentDialog.Resources>
     <x:Double x:Key="ContentDialogMaxWidth">1080</x:Double>
-    <x:Double x:Key="ContentDialogMinWidth">900</x:Double>
+    <x:Double x:Key="ContentDialogMinWidth">320</x:Double>
   </ContentDialog.Resources>
   <!-- Categories on the left, rows built in code so every label goes through the localization table. -->
-  <Grid Width="840" Height="520" ColumnSpacing="12">
+  <Grid x:Name="Layout" Width="840" Height="520" ColumnSpacing="12">
     <Grid.ColumnDefinitions>
       <ColumnDefinition Width="180"/>
       <ColumnDefinition Width="*"/>
     </Grid.ColumnDefinitions>
     <ListView x:Name="Categories" SelectionChanged="OnCategoryChanged" SelectionMode="Single"/>
-    <ScrollViewer x:Name="Scroller" Grid.Column="1" VerticalScrollBarVisibility="Auto" VerticalScrollMode="Enabled">
+    <!-- Not across: a row is as wide as the page, and a description wraps within it. -->
+    <ScrollViewer x:Name="Scroller" Grid.Column="1" VerticalScrollBarVisibility="Auto" VerticalScrollMode="Enabled"
+                  HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
       <StackPanel x:Name="Container" Spacing="2" Padding="0,0,14,0"/>
     </ScrollViewer>
   </Grid>
