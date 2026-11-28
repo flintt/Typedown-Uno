@@ -585,8 +585,26 @@ public sealed partial class DocumentViewModel : INotifyPropertyChanged, IDisposa
                 return false;
             }
             if (DocumentId != documentId || !string.Equals(FilePath, path, StringComparison.Ordinal)) return false;
+            // Saved by hand over a file not read exactly: asked first (an automatic save does not write it at all).
+            // The write failing, the file is still the one read with a loss, and asked about again.
+            TextFileFormat? lossyFormat = null;
+            if (!quiet && SaveNeedsEncodingConsent)
+            {
+                if (!await AskToOverwriteLossyAsync())
+                {
+                    Services.Log.Write($"save: {path} was not read exactly; the reader cancelled, nothing written");
+                    return false;
+                }
+                if (DocumentId != documentId || !string.Equals(FilePath, path, StringComparison.Ordinal)) return false;
+                lossyFormat = FileFormat;
+                FileFormat = FileFormat.AsUtf8();
+            }
             var text = Markdown;
-            if (!await WriteFileAsync(path, text, quiet)) return false;
+            if (!await WriteFileAsync(path, text, quiet))
+            {
+                if (lossyFormat != null && DocumentId == documentId && string.Equals(FilePath, path, StringComparison.Ordinal)) FileFormat = lossyFormat;
+                return false;
+            }
             if (DocumentId != documentId || !string.Equals(FilePath, path, StringComparison.Ordinal)) return false;
             CommitWritten(path, documentId, SafeFile.Hash(text));
             return true;
@@ -614,7 +632,7 @@ public sealed partial class DocumentViewModel : INotifyPropertyChanged, IDisposa
                 Services.Log.Write($"save skipped: blank buffer (len={text.Length}, loaded={FileLoaded}, undoable={History.Undoable}) while the file has {new FileInfo(path).Length} bytes");
                 return false;
             }
-            if (quiet && (FileFormat?.LossyDecode ?? false) && File.Exists(path))
+            if (quiet && (FileFormat?.NeedsConsentToOverwrite(File.Exists(path)) ?? false))
             {
                 Services.Log.Write($"auto-save skipped: {path} was decoded lossily; overwriting would replace its original bytes");
                 return false;
@@ -630,6 +648,18 @@ public sealed partial class DocumentViewModel : INotifyPropertyChanged, IDisposa
             return false;
         }
     }
+
+    /// <summary>
+    /// True when the file on disk was not read exactly and a save would replace its undecodable bytes: a save by hand
+    /// asks first, the automation API's save refuses and says why.
+    /// </summary>
+    public bool SaveNeedsEncodingConsent => FilePath != null && (FileFormat?.NeedsConsentToOverwrite(File.Exists(FilePath)) ?? false);
+
+    // A save by hand over a file that was not read exactly (Typedown's R07): the reader is told what it does, and
+    // chooses to write it as UTF-8 - the text as shown, the characters shown as replacements written as they are - or
+    // to cancel, the default (Enter, Escape), which writes nothing. Nothing is remembered. True to write.
+    private Task<bool> AskToOverwriteLossyAsync() =>
+        ui.ConfirmAsync(Loc.Get("LossySaveTitle"), Loc.Get("LossySaveContent"), Loc.Get("LossySaveAsUtf8"), Loc.Get("Cancel"), noIsDefault: true);
 
     // The file now holds the text whose hash is given: that is the document's saved baseline.
     private void CommitWritten(string path, string documentId, ulong hash)

@@ -193,6 +193,20 @@ public sealed class TextFileFormat
 
     public string LineEndingLabel => LineEnding == "\r\n" ? "CRLF" : LineEnding == "\r" ? "CR" : "LF";
 
+    /// <summary>
+    /// The text written as UTF-8 with no byte order mark, the file's line ending kept: what a save writes once the
+    /// reader chose "Save as UTF-8" for a file not read exactly. Read exactly from now on - nothing is asked again.
+    /// </summary>
+    public TextFileFormat AsUtf8() => new(SafeFile.Utf8NoBom, false, LineEnding);
+
+    /// <summary>
+    /// Whether writing a document read in this shape over a file needs the reader's yes first: the file was not read
+    /// exactly (<see cref="LossyDecode"/>), so the write replaces the bytes shown as U+FFFD for good (Typedown's R07).
+    /// A save by hand asks (Save as UTF-8, or Cancel); an automatic save and an automation client's do not write at
+    /// all. A new file, or one gone from disk, has no bytes to lose.
+    /// </summary>
+    public bool NeedsConsentToOverwrite(bool fileExists) => LossyDecode && fileExists;
+
     /// <summary>The text as it should hit the disk: the file's own line endings, and its byte order mark.</summary>
     public byte[] GetBytes(string text)
     {

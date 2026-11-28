@@ -135,6 +135,27 @@ try
     await File.WriteAllBytesAsync(legacyPath, undecodable);
     var (_, legacyFormat) = await TextFileFormat.ReadAsync(legacyPath);
     Check(legacyFormat.LossyDecode, "encoding: an undecodable file opened from disk is marked lossy");
+    // A save by hand over a file not read exactly asks first (Typedown's R07); one read exactly, a new file, or one
+    // gone from disk does not.
+    Check(legacyFormat.NeedsConsentToOverwrite(fileExists: true), "lossy save: a save over a file not read exactly asks first");
+    Check(!legacyFormat.NeedsConsentToOverwrite(fileExists: false), "lossy save: a file gone from disk has no bytes to lose, nothing asked");
+    var (_, exactFormat) = TextFileFormat.Read(Encoding.UTF8.GetBytes("# Notes\n"), ansiCodePage: 1252);
+    Check(!exactFormat.NeedsConsentToOverwrite(fileExists: true), "lossy save: a file read exactly asks nothing");
+    Check(!TextFileFormat.Default.NeedsConsentToOverwrite(fileExists: true), "lossy save: a new document asks nothing");
+    var (_, gbkFormat) = TextFileFormat.Read(Encoding.GetEncoding("gb18030").GetBytes("# 会议记录\n\n今天的会议讨论了产品发布计划。"), ansiCodePage: 1252);
+    Check(!gbkFormat.NeedsConsentToOverwrite(fileExists: true), "lossy save: a GBK file read as GBK asks nothing");
+    // "Save as UTF-8": the text as shown, the replacement characters and all, as valid UTF-8 with no mark and the
+    // file's line ending; nothing asked again after it.
+    var crlfUndecodable = new byte[] { 0x23, 0x20, 0x41, 0x0D, 0x0A, 0x0D, 0x0A, 0x53, 0x6F, 0x6D, 0x65, 0x20, 0xFF, 0xFE, 0x80, 0x81, 0xC0, 0x20, 0xF5, 0x90 };
+    var (shown, lossyCrlf) = TextFileFormat.Read(crlfUndecodable, ansiCodePage: 1252);
+    var asUtf8 = lossyCrlf.AsUtf8();
+    var written = asUtf8.GetBytes(shown + "Q");
+    string? strictText = null;
+    try { strictText = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true).GetString(written); } catch (DecoderFallbackException) { }
+    Check(lossyCrlf.LossyDecode && shown.Contains('�'), "lossy save: the undecodable bytes are shown as U+FFFD");
+    Check(!asUtf8.NeedsConsentToOverwrite(fileExists: true) && asUtf8.EncodingLabel == "UTF-8" && asUtf8.LineEnding == "\r\n",
+        "lossy save: saved as UTF-8 it is read exactly from now on, its CRLF kept");
+    Check(strictText == shown.Replace("\n", "\r\n") + "Q" && written[0] != 0xEF, "lossy save: Save as UTF-8 writes the text as shown, valid UTF-8, no byte order mark");
 
     // Folder search in files of a legacy encoding with no byte order mark, a few characters each (Typedown's audit of
     // 2026-11-24, F5): read as UTF-8 only, their ASCII words were found and their Chinese or Japanese not. Two
