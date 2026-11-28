@@ -1,7 +1,8 @@
 #!/bin/bash
 # Reading mode, with real keys and the page's own context menu: Ctrl+Z after an edit changes nothing (the history's
 # undo replaced the text there), Ctrl+A selects the document, Copy puts the Markdown on the clipboard and Copy as plain
-# text the text without it. The menu's rows are clicked where they are drawn: Copy, Copy as plain text, then Select all.
+# text the text without it. The menu's rows are clicked where they are drawn: Copy, Copy as > Plain text (its submenu,
+# as Typedown's menu has it since 221130d06), then Select all.
 # Copy also offers the formatted copy (text/html, through GTK: Uno's clipboard is text only on X11), which LibreOffice
 # Writer pastes with its bold and its picture (Tools/lo-paste.py; skipped without LibreOffice).
 #
@@ -42,13 +43,19 @@ xdotool key ctrl+z; sleep 1; xdotool key ctrl+s; sleep 1.5
 case "$(cat $T/docs/doc.md)" in *X*) pass "Ctrl+Z in reading mode leaves the document as it was";; *) fail "Ctrl+Z in reading mode undid the edit: $(cat $T/docs/doc.md | tr '\n' '|')";; esac
 
 # Ctrl+A, then the context menu over the text.
-menu() { # $1: row to click (1 Copy, 2 Copy as plain text)
+menu() { # $1: row to click (1 Copy, 2 Copy as - then its submenu's first row, Plain text)
   # xclip stays to serve what it was given until another program takes the clipboard: it must not hold this
   # function's output open (a run where the app never copies would wait for it for good).
   printf '' | xclip -selection clipboard >/dev/null 2>&1
   xdotool key ctrl+a; sleep 0.5
   xdotool mousemove 200 160 click 3; sleep 0.8
-  xdotool mousemove 240 $((160 + 4 + ($1 - 1) * 29 + 14)) click 1; sleep 1
+  if [ "$1" = 2 ]; then
+    # Along the row into the submenu beside it, whose first row is level with it.
+    xdotool mousemove 240 $((160 + 4 + 29 + 14)); sleep 0.6; xdotool mousemove 330 $((160 + 4 + 29 + 14)); sleep 0.3
+    xdotool mousemove 420 $((160 + 4 + 29 + 14)); sleep 0.6; xdotool click 1; sleep 1
+  else
+    xdotool mousemove 240 $((160 + 4 + ($1 - 1) * 29 + 14)) click 1; sleep 1
+  fi
   timeout 5 xclip -o -selection clipboard 2>/dev/null
 }
 COPY=$(menu 1)
