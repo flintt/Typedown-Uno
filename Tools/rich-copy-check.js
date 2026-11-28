@@ -23,7 +23,11 @@ const preload = `(() => {
   // page, and what is under the pointer by the contextmenu.
   window.__contextLog = [];
   const place = el => el ? el.nodeName + (el.closest && el.closest('figure[data-role]') ? ' in ' + el.closest('figure[data-role]').dataset.role : '') : null;
-  addEventListener('mousedown', e => { if (e.button === 2) window.__contextLog.push({ down: place(e.target), x: e.clientX, y: e.clientY }); }, true);
+  addEventListener('mousedown', e => {
+    if (e.button !== 2) return;
+    window.__pressedOn = !!(window.__pressFor && e.target.closest && e.target.closest(window.__pressFor));
+    window.__contextLog.push({ down: place(e.target), x: e.clientX, y: e.clientY, on: window.__pressedOn });
+  }, true);
   addEventListener('contextmenu', e => window.__contextLog.push({ menu: place(e.target), connected: e.target.isConnected, under: place(document.elementFromPoint(e.clientX, e.clientY)) }), true);
   const deliver = value => listeners.forEach(fn => fn({ data: JSON.stringify(value) }));
   const answers = {
@@ -119,6 +123,9 @@ const preload = `(() => {
           if (!el) return null;
           el.scrollIntoView({ block: 'center' });
           const frame = () => new Promise(r => requestAnimationFrame(() => r()));
+          // A picture still loading (or failing: the one from the web, on GitHub's runners) moves what is below it once
+          // it has its size.
+          for (let n = 0; n < 100 && Array.from(document.images).some(i => !i.complete); n++) await new Promise(r => setTimeout(r, 100));
           let r = el.getBoundingClientRect();
           for (let n = 0; n < 20; n++) {
             await frame(); await frame();
@@ -135,12 +142,21 @@ const preload = `(() => {
       if (!at.on) throw new Error('nothing of ' + selector + ' under its own centre');
       return at;
     };
+    // Pressed again (the menu closed first) when the press did not land on the element: the page can still move between
+    // taking the point and the press.
     const rightClick = async selector => {
-      const at = await centre(selector);
-      await mouse('mouseMoved', at.x, at.y);
-      await mouse('mousePressed', at.x, at.y, 'right');
-      await mouse('mouseReleased', at.x, at.y, 'right');
-      await new Promise(r => setTimeout(r, 150));
+      await run(`window.__pressFor = ${JSON.stringify(selector)}`);
+      for (let attempt = 0; ; attempt++) {
+        const at = await centre(selector);
+        await mouse('mouseMoved', at.x, at.y);
+        await mouse('mousePressed', at.x, at.y, 'right');
+        await mouse('mouseReleased', at.x, at.y, 'right');
+        await new Promise(r => setTimeout(r, 150));
+        if (await run('window.__pressedOn') || attempt === 4) break;
+        console.log('note: the right-click on ' + selector + ' landed elsewhere, again: ' + JSON.stringify(await run('window.__contextLog.slice(-2)')));
+        await run(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+        await new Promise(r => setTimeout(r, 300));
+      }
     };
     const menuItems = async (menu = '#uno-context-menu') =>
       run(`Array.from(document.querySelectorAll('${menu} > div[data-item]')).filter(r => r.offsetParent).map(r => r.dataset.item)`);
