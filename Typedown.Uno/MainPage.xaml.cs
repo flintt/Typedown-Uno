@@ -825,6 +825,11 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
                     if (DocumentFindResults.SelectedItem != null) DocumentFindResults.ScrollIntoView(DocumentFindResults.SelectedItem);
                 });
                 break;
+            case "FindHold":
+                // After a step to a match, the page kept its block in the window while the rest of a long document was drawn,
+                // and put it back once (Typedown c3374386f): what had moved the page, for the log, as Typedown's.
+                Services.Log.Write($"find hold: the match's block left the window, put back: {args?.ToJsonString()}");
+                break;
             case "LoadDrawn":
                 // Numeric timings only: the report also carries a scroll anchor that can contain document text.
                 Services.Log.Write($"editor first paint: {args?["firstPaintMs"]} ms, {args?["chars"]} chars, progressive={args?["progressive"]}");
