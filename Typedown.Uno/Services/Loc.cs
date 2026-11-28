@@ -55,6 +55,7 @@ public static class Loc
         ["PutBackTitle"] = "The file went back to an older version", ["PutBackContent"] = "“{0}” on disk went back to what was saved at {1}, older than the text in the editor. Sync folders sometimes do this. Keep the current text to save it to the file again.",
         ["KeepCurrentAndSave"] = "Keep current text", ["UseOlderVersion"] = "Use the older version",
         ["CannotOpen"] = "Cannot open file", ["CannotSave"] = "Cannot save file", ["Error"] = "Error", ["EditorNotResponding"] = "The editor did not respond. The operation was stopped so recent text is not lost.",
+        ["SaveAsTargetOpen"] = "This file is open in another tab or window. Close it there first, or save under another name.",
         ["FindPlaceholder"] = "Find", ["Close"] = "Close",
         ["FilesSection"] = "Files", ["StartupAction"] = "On startup", ["StartupNewFile"] = "New empty document", ["StartupOpenLast"] = "Open the last file", ["StartupRestoreSession"] = "Restore all documents of the last session",
         ["FolderStartup"] = "Folder on startup", ["FolderStartupNone"] = "None", ["FolderStartupOpenLast"] = "Last folder", ["FolderStartupOpenFixed"] = "A fixed folder",

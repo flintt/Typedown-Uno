@@ -46,6 +46,9 @@ public partial class App : Application
 
     public static IReadOnlyList<Window> Windows => windows;
 
+    /// <summary>The page of each open window.</summary>
+    public static IEnumerable<MainPage> Pages => windows.Select(w => (w.Content as Frame)?.Content).OfType<MainPage>();
+
     /// <summary>Looks up the window a page belongs to (a page only knows its XamlRoot).</summary>
     public static Window? WindowFor(XamlRoot? root) =>
         root == null ? null : windows.FirstOrDefault(w => ReferenceEquals(w.Content?.XamlRoot, root));

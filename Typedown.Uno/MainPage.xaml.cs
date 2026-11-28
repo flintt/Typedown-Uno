@@ -3363,6 +3363,15 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
         return file?.Path;
     }
 
+    /// <summary>Each document open in this window: its id and file (the one shown as it is now, not as last captured).</summary>
+    private IEnumerable<(string DocumentId, string? Path)> OpenDocuments() =>
+        tabs == null ? Enumerable.Empty<(string, string?)>()
+            : tabs.Tabs.Select(t => t == tabs.ActiveTab && document != null ? (document.DocumentId, document.FilePath) : (t.DocumentId, t.FilePath)).ToList();
+
+    // A save as onto a file open in another tab, or in another window of the program, is refused (Services.SaveAsRun).
+    public bool IsOpenElsewhere(string path, string documentId) =>
+        SaveAsRun.HeldByAnother(path, documentId, App.Pages.SelectMany(page => page.OpenDocuments()));
+
     public async Task<DocumentViewModel.AskResult> AskSaveAsync(string fileName)
     {
         var dialog = new ContentDialog

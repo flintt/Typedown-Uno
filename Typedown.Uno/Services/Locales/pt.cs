@@ -116,6 +116,7 @@ public static partial class LocaleTables
         ["UseOlderVersion"] = "Usar a versão anterior",
         ["CannotOpen"] = "Não é possível abrir o arquivo",
         ["CannotSave"] = "Não é possível salvar o arquivo",
+        ["SaveAsTargetOpen"] = "Este arquivo está aberto em outra guia ou janela. Feche-o lá primeiro ou salve com outro nome.",
         ["Error"] = "Erro",
         ["FindPlaceholder"] = "Localizar",
         ["Close"] = "Fechar",

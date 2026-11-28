@@ -258,6 +258,49 @@ try
     }.RunAsync();
     Check(cancelled == null && !cancelledWrite, "save as: a cancelled picker writes nothing");
 
+    // Save as onto a file open in another tab or window (Typedown's audit 12): refused, nothing written, the document
+    // given no path - two documents with one path wrote over each other and shared one crash backup. The document's
+    // own file is not another's; a link to the file open is that file; on Linux a name differing in case is another.
+    var heldFile = Path.Combine(root, "held.md");
+    await File.WriteAllTextAsync(heldFile, "the other tab's text");
+    var heldLink = Path.Combine(root, "held-link.md");
+    File.CreateSymbolicLink(heldLink, heldFile);
+    var openNow = new (string, string?)[] { ("doc-A", Path.Combine(root, "a.md")), ("doc-B", heldFile), ("doc-C", null) };
+    Check(SaveAsRun.HeldByAnother(heldFile, "doc-A", openNow), "save as target: a file open in another tab is held by another");
+    Check(!SaveAsRun.HeldByAnother(heldFile, "doc-B", openNow), "save as target: the document's own file is not");
+    Check(SaveAsRun.HeldByAnother(heldLink, "doc-A", openNow), "save as target: a link to a file open elsewhere is that file");
+    Check(!SaveAsRun.HeldByAnother(Path.Combine(root, "free.md"), "doc-A", openNow), "save as target: a file open nowhere, or an untitled document, is not");
+    if (OperatingSystem.IsLinux())
+        Check(!SaveAsRun.HeldByAnother(Path.Combine(root, "HELD.md"), "doc-A", openNow), "save as target: on Linux, a name differing in case is another file");
+    async Task<(string? returned, bool wrote, bool committed, int refused, bool lockBack)> SaveAsOnto(int openAfterLook)
+    {
+        var looks = 0;
+        var refused = 0;
+        var wrote = false;
+        var committed = false;
+        var saveLock = new SemaphoreSlim(1, 1);
+        var returned = await new SaveAsRun
+        {
+            Still = () => true,
+            Lock = saveLock,
+            Pick = () => Task.FromResult<string?>(heldFile),
+            Flush = () => Task.FromResult(true),
+            Text = () => "document A",
+            Write = (_, _) => { wrote = true; return Task.FromResult(true); },
+            Commit = (path, _) => { committed = true; return path; },
+            OpenElsewhere = path => ++looks >= openAfterLook && SaveAsRun.HeldByAnother(path, "doc-A", openNow),
+            Refuse = () => { refused++; return Task.CompletedTask; },
+        }.RunAsync();
+        return (returned, wrote, committed, refused, saveLock.CurrentCount == 1);
+    }
+    var ontoHeld = await SaveAsOnto(1);
+    Check(ontoHeld.returned == null && !ontoHeld.wrote && !ontoHeld.committed && ontoHeld.refused == 1 && ontoHeld.lockBack,
+        "save as target: open in another tab - refused once, nothing written, the document given no path");
+    Check(File.ReadAllText(heldFile) == "the other tab's text", "save as target: the other tab's file keeps its text");
+    var openedMeanwhile = await SaveAsOnto(2);
+    Check(openedMeanwhile.returned == null && !openedMeanwhile.wrote && !openedMeanwhile.committed && openedMeanwhile.refused == 1 && openedMeanwhile.lockBack,
+        "save as target: opened elsewhere while the save waited - asked again before the write, refused");
+
     // The theme designer through a loopback address (a Snap or Flatpak browser may not read ~/.local/share): the page
     // at the address given, nothing without the random token in the path, and the newest page under its name.
     using (var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) })

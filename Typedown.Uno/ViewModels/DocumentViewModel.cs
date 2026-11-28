@@ -23,6 +23,8 @@ public sealed partial class DocumentViewModel : INotifyPropertyChanged, IDisposa
         Task<bool> ConfirmAsync(string title, string message, string yes, string no, bool noIsDefault = false);
         Task ShowErrorAsync(string title, string message);
         void ShowStatus(string message);
+        /// <summary>The file is open in a document other than this one, in this window or another.</summary>
+        bool IsOpenElsewhere(string path, string documentId);
     }
 
     public static readonly string DefaultMarkdown = "\n";
@@ -545,6 +547,8 @@ public sealed partial class DocumentViewModel : INotifyPropertyChanged, IDisposa
                     FileOpened?.Invoke(target);
                     return target;
                 },
+                OpenElsewhere = target => ui.IsOpenElsewhere(target, documentId),
+                Refuse = () => ui.ShowErrorAsync(Loc.Get("CannotSave"), Loc.Get("SaveAsTargetOpen")),
                 Say = message => Services.Log.Write(message),
             }.RunAsync();
         }

@@ -33,14 +33,34 @@ public sealed class SaveAsRun
     /// <summary>The file written made the document's (its path, hash, saved mark); the path saved.</summary>
     public required Func<string, string, string?> Commit { get; init; }
 
+    /// <summary>
+    /// The file picked is open in another tab or window (see <see cref="HeldByAnother"/>): it is not written, and
+    /// <see cref="Refuse"/> says so. Two documents with one path wrote over each other and shared one crash backup
+    /// (named by the path); opening a file twice in a window was stopped, saving as one was not. Ported from
+    /// Typedown 058768d9 (102048a5; the audit's 12).
+    /// </summary>
+    public Func<string, bool>? OpenElsewhere { get; init; }
+
+    /// <summary>Tells the reader the file picked is open elsewhere and nothing was written.</summary>
+    public Func<Task>? Refuse { get; init; }
+
     /// <summary>Where the run stopped, for the log.</summary>
     public Action<string>? Say { get; init; }
+
+    /// <summary>
+    /// Whether <paramref name="target"/> is open in a document other than <paramref name="documentId"/>, given every
+    /// open document of every window (its id and path). The document's own file is not another's: a save as onto it
+    /// is a save. Paths compared as the file system does (<see cref="PathIdentity.Same"/>: case on Linux, links).
+    /// </summary>
+    public static bool HeldByAnother(string target, string documentId, IEnumerable<(string DocumentId, string? Path)> open) =>
+        open.Any(d => d.DocumentId != documentId && PathIdentity.Same(d.Path, target));
 
     public async Task<string?> RunAsync()
     {
         var target = await Pick();
         if (target == null) return null;
         if (!Still()) return Stop("the document went while the file was picked");
+        if (await Refused(target)) return null;
         if (Lock != null) await Lock.WaitAsync();
         try
         {
@@ -48,6 +68,8 @@ public sealed class SaveAsRun
             var flushed = await Flush();
             if (!Still()) return Stop("the document went while its text was taken");
             if (!flushed) return null;
+            // Asked again: another tab or window may have opened the file while this one waited.
+            if (await Refused(target)) return null;
             var text = Text();
             if (!await Write(target, text)) return null;
             if (!Still()) return Stop("the file was written; the document went meanwhile and is not given its path");
@@ -57,6 +79,14 @@ public sealed class SaveAsRun
         {
             Lock?.Release();
         }
+    }
+
+    private async Task<bool> Refused(string target)
+    {
+        if (OpenElsewhere?.Invoke(target) != true) return false;
+        Say?.Invoke($"save as: {Path.GetFileName(target)} is open in another tab or window; not written");
+        if (Refuse != null) await Refuse();
+        return true;
     }
 
     private string? Stop(string why)

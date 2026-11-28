@@ -109,6 +109,7 @@
   "UseOlderVersion": "Use the older version",
   "CannotOpen": "Cannot open file",
   "CannotSave": "Cannot save file",
+  "SaveAsTargetOpen": "This file is open in another tab or window. Close it there first, or save under another name.",
   "Error": "Error",
   "FindPlaceholder": "Find",
   "Close": "Close",

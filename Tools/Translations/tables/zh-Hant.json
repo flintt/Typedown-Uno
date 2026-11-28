@@ -109,6 +109,7 @@
   "UseOlderVersion": "使用舊版本",
   "CannotOpen": "無法開啟檔案",
   "CannotSave": "無法儲存檔案",
+  "SaveAsTargetOpen": "這個檔案已在另一個索引標籤或視窗中開啟。請先在那裡關閉它，或換個名稱儲存。",
   "Error": "錯誤",
   "FindPlaceholder": "查詢",
   "Close": "關閉",

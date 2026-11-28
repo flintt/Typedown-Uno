@@ -109,6 +109,7 @@
   "UseOlderVersion": "用旧版本",
   "CannotOpen": "无法打开文件",
   "CannotSave": "无法保存文件",
+  "SaveAsTargetOpen": "这个文件已在另一个标签页或窗口中打开。请先在那里关闭它，或换个名字保存。",
   "Error": "错误",
   "FindPlaceholder": "查找",
   "Close": "关闭",
