@@ -2,7 +2,9 @@
 # Folder search finds Chinese and Japanese in files of a legacy East Asian encoding with no byte order mark (GBK,
 # Shift-JIS): their text is read as the editor reads it and in each such encoding that reads it; read as UTF-8 only,
 # their ASCII words were found and their Chinese or Japanese never (Typedown's audit of 2026-11-24, F5). The hit opens
-# its file; a word in no file finds nothing.
+# its file, and the GBK one opens showing its Chinese (the editor finds its encoding, Typedown 412395bf); a word in no
+# file finds nothing. (A few Japanese characters in Shift-JIS read as Chinese in GBK too: the editor, as Typedown's,
+# takes them for GBK in a program running in English - the file's text is only reported for it.)
 #
 # Runs under Xvfb + xfwm4 in an isolated profile (the folder of the files open in the side pane): Ctrl+Shift+F, the
 # words typed in the search box with real keys, the one content hit clicked; the file opened read through typedownctl
@@ -43,6 +45,9 @@ ctl() { $CTL --json --endpoint "$SOCK" "$@"; }
 ok=1; pass() { echo "PASS $1"; }; fail() { echo "FAIL $1"; ok=0; }
 end() { echo "OVERALL $([ $ok = 1 ] && echo PASS || echo FAIL)"; [ $ok = 1 ]; exit; }
 paths() { ctl documents 2>/dev/null | python3 -c 'import json,sys; [print(d.get("path") or "-") for d in json.load(sys.stdin)["documents"]]'; }
+# A document's text by its path, its line breaks as |.
+text() { local id; id=$(ctl documents | python3 -c 'import json,sys; print(next((d["documentId"] for d in json.load(sys.stdin)["documents"] if d.get("path") == sys.argv[1]), ""))' "$1")
+  [ -n "$id" ] && ctl get "$id" --latest --text | python3 -c 'import json,sys; print(json.load(sys.stdin)["text"].rstrip("\n").replace("\n","|"))' 2>/dev/null; }
 until_ok() { local n=$(( ${2:-10} * 4 )); for _ in $(seq 1 $n); do eval "$1" && return 0; sleep 0.25; done; return 1; }
 shot() { import -window root "$T/$1.png" 2>/dev/null; }
 # The search pane's results (below the box), one screenshot against another.
@@ -65,10 +70,13 @@ search '北京'; shot gbk
 same_pane none gbk && fail "北京 (GBK file): the pane shows no hit" || pass "北京 (GBK file): the pane shows a hit"
 open_hit
 until_ok 'paths | grep -qx "$T/docs/meeting-gbk.md"' 8 && pass "the hit opens the GBK file" || fail "clicking the first hit opened: $(paths | tr '\n' ';')"
+# The editor reads it as GBK too (TextFileFormat's guess): its Chinese shown, not replacement characters.
+until_ok '[ "$(text "$T/docs/meeting-gbk.md")" = "# Notes||keyword 北京" ]' 8 && pass "the GBK file opens showing its Chinese" || fail "the GBK file shows: $(text "$T/docs/meeting-gbk.md")"
 search '東京'; shot sjis
 same_pane none sjis && fail "東京 (Shift-JIS file): the pane shows no hit" || pass "東京 (Shift-JIS file): the pane shows a hit"
 open_hit
 until_ok 'paths | grep -qx "$T/docs/trip-sjis.md"' 8 && pass "the hit opens the Shift-JIS file" || fail "clicking the first hit opened: $(paths | tr '\n' ';')"
+echo "INFO the Shift-JIS file (two Japanese characters) shows: $(text "$T/docs/trip-sjis.md")"
 # Control: the ASCII word of both files was found before too, and still is.
 search 'keyword'; shot ascii
 same_pane none ascii && fail "keyword: the pane shows no hit" || pass "keyword (in both files): the pane shows hits"
