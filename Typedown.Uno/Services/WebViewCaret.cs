@@ -44,9 +44,23 @@ public static class WebViewCaret
 
     private delegate bool GSourceFunc(IntPtr data);
 
-    // Called from the GTK main loop, like pending.
-    private static GSourceFunc? pendingFocus;
-    private static GSourceFunc? pendingXid;
+    // The callbacks queued for the GTK main loop, each kept until GTK has called it. One field per kind, as before, let a
+    // second call replace the first's callback before GTK ran it, and GTK then called a collected delegate: the process
+    // ended ("A callback was made on a garbage collected delegate", windows-check on nuc - a second window's focus and
+    // caret calls close behind the first's).
+    private static readonly HashSet<GSourceFunc> queued = new();
+
+    private static void Idle(GSourceFunc action)
+    {
+        GSourceFunc? callback = null;
+        callback = data =>
+        {
+            try { return action(data); }
+            finally { lock (queued) queued.Remove(callback!); }
+        };
+        lock (queued) queued.Add(callback);
+        g_idle_add(callback, IntPtr.Zero);
+    }
 
     // The X window of each web view's GTK window, found on the GTK thread (WindowOf).
     private static readonly Dictionary<IntPtr, ulong> xids = new();
@@ -63,7 +77,7 @@ public static class WebViewCaret
             var view = WebViewBackground.FindWebKitHandle(webViewControl);
             if (view == IntPtr.Zero) return 0;
             lock (xids) if (xids.TryGetValue(view, out var known)) return known;
-            pendingXid = _ =>
+            Idle(_ =>
             {
                 try
                 {
@@ -76,8 +90,7 @@ public static class WebViewCaret
                     Log.Error("web view window (gtk thread)", ex);
                 }
                 return false;
-            };
-            g_idle_add(pendingXid, IntPtr.Zero);
+            });
         }
         catch (Exception ex)
         {
@@ -99,7 +112,7 @@ public static class WebViewCaret
         {
             var view = WebViewBackground.FindWebKitHandle(webViewControl);
             if (view == IntPtr.Zero) return;
-            pendingFocus = _ =>
+            Idle(_ =>
             {
                 try
                 {
@@ -131,16 +144,13 @@ public static class WebViewCaret
                     Log.Error("web view focus (gtk thread)", ex);
                 }
                 return false;
-            };
-            g_idle_add(pendingFocus, IntPtr.Zero);
+            });
         }
         catch (Exception ex)
         {
             Log.Error("web view focus", ex);
         }
     }
-
-    private static GSourceFunc? pendingRelease;
 
     /// <summary>
     /// Takes the keyboard from the web view for the app's own window, where a dialog opening in it reads its keys. The
@@ -155,7 +165,7 @@ public static class WebViewCaret
         {
             var view = WebViewBackground.FindWebKitHandle(webViewControl);
             if (view == IntPtr.Zero) return;
-            pendingRelease = _ =>
+            Idle(_ =>
             {
                 try
                 {
@@ -178,17 +188,13 @@ public static class WebViewCaret
                     Log.Error("web view release (gtk thread)", ex);
                 }
                 return false;
-            };
-            g_idle_add(pendingRelease, IntPtr.Zero);
+            });
         }
         catch (Exception ex)
         {
             Log.Error("web view release", ex);
         }
     }
-
-    // Called from the GTK main loop, so it has to outlive the call that queued it.
-    private static GSourceFunc? pending;
 
     /// <summary>Tells the web view's GTK window whether the app is active, so the caret is drawn or not.</summary>
     public static void SetActive(object? webViewControl, bool active)
@@ -198,7 +204,7 @@ public static class WebViewCaret
         {
             var view = WebViewBackground.FindWebKitHandle(webViewControl);
             if (view == IntPtr.Zero) return;
-            pending = _ =>
+            Idle(_ =>
             {
                 try
                 {
@@ -221,8 +227,7 @@ public static class WebViewCaret
                     Log.Error("web view caret (gtk thread)", ex);
                 }
                 return false;
-            };
-            g_idle_add(pending, IntPtr.Zero);
+            });
         }
         catch (Exception ex)
         {
