@@ -32,6 +32,7 @@ python3 Tools/Translations/generate.py --check
 - `drop-check.sh`: Files dragged in from a file manager (a GTK drag source here, as Thunar or Nautilus are): two images dropped on the editor go in at the caret (copied next to the document, as Settings > Images says), a document dropped on the tab strip opens, and typing still reaches the editor afterwards (the drop layer over the editor takes no keys).
 - `editor-refresh-check.sh`: A restored session shows both tabs but reads only the active file.
 - `focus-after-dialog-check.sh`: After the settings dialog is closed with Escape, the keyboard is the editor's again: a letter typed without a click reaches the document, and Ctrl+, opens the settings again.
+- `folder-search-encoding-check.sh`: Folder search finds Chinese and Japanese in files of a legacy East Asian encoding with no byte order mark (GBK, Shift-JIS): their text is read as the editor reads it and in each such encoding that reads it; read as UTF-8 only, their ASCII words were found and their Chinese or Japanese never (Typedown's audit of 2026-11-24, F5).
 - `image-paste-check.sh`: A picture copied in Chromium ("Copy image": the picture as image/png and an <img> as text/html, no plain text) and pasted with Ctrl+V goes into the document: saved next to it, as Settings > Images says, and linked.
 - `image-upload-check.sh`: File > Upload local images on Linux, with real keys: each local picture goes up once (a command of the person's own here; the S3 path is the Windows edition's code, tested there against a real bucket), every use of it changes to its address, a web image, a missing file and code stay; an undo and a second run take every address from the upload history without calling the command again.
 - `large-document-check.sh`: Three large restored tabs: progressive drawing, tab switching, edits, saves, and external reload.
@@ -39,6 +40,8 @@ python3 Tools/Translations/generate.py --check
 - `reading-copy-check.sh`: Reading mode, with real keys and the page's own context menu: Ctrl+Z after an edit changes nothing (the history's undo replaced the text there), Ctrl+A selects the document, Copy puts the Markdown on the clipboard and Copy as plain text the text without it.
 - `recovery-refresh-check.sh`: A dirty restored document writes a crash backup.
 - `reveal-change-check.sh`: reveal: "change" scrolls a change made off screen into view; "document" leaves the page where it was.
+- `save-as-open-check.sh`: Save As onto a file open in another tab, or in another window of the program, is refused: the file keeps its text, the document saving stays untitled and unsaved, and a dialog says the file is open elsewhere (Typedown's audit 12).
+- `session-backup-check.sh`: A file of the last session that is gone (moved, renamed or deleted elsewhere) with unsaved text - its crash backup - comes back at the next start as an untitled tab of that text, unsaved, in its place; it was dropped with the file, and the backup stayed on disk with no restore offering it (Typedown's A06).
 - `settings-revision-check.sh`: settingsRevision moves with the exposed settings only.
 - `theme-switch-check.sh`: The theme changed while the app runs must look the way it does after a restart.
 - `windows-check.sh`: Two windows and dialogs, as the reader meets them.
