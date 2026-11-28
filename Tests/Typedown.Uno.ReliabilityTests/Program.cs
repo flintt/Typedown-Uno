@@ -164,6 +164,70 @@ try
     for (ulong h = 100; h < 120; h++) writes20.Note(putBackPath, h);
     Check(writes20.Before(putBackPath, 2) == null && writes20.Before(putBackPath, 100) != null, "put back: only the last 20 writes are kept");
 
+    // Save as with each of its waits held (Services.SaveAsRun): untitled A saved as while untitled B comes into the
+    // same tab. Before the write nothing is written and B is given nothing; during it, A's file keeps A's text and B
+    // is given nothing; nothing changing, A's text is written and A given the path; the lock always given back.
+    async Task<(string? file, string? returned, string? docPath, int said, bool lockBack)> SaveAsWith(string stage)
+    {
+        var docId = "doc-A";
+        var docText = "document A";
+        string? docPath = null;
+        var target = Path.Combine(root, $"save-as-{stage}.md");
+        var id = docId; // taken as the command comes in, before any wait
+        var saveLock = new SemaphoreSlim(1, 1);
+        var picker = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var said = new List<string>();
+        void BComes() { docId = "doc-B"; docText = "document B"; }
+        if (stage == "lock") await saveLock.WaitAsync();
+        var run = new SaveAsRun
+        {
+            Still = () => docId == id && docPath == null,
+            Lock = saveLock,
+            Pick = stage == "picker" ? () => picker.Task : () => Task.FromResult<string?>(target),
+            Flush = async () =>
+            {
+                await Task.Yield();
+                if (stage == "flush") BComes();
+                return true;
+            },
+            Text = () => docText,
+            Write = async (path, text) =>
+            {
+                await File.WriteAllTextAsync(path, text);
+                if (stage == "write") BComes();
+                return true;
+            },
+            Commit = (path, _) => docPath = path,
+            Say = message => { lock (said) said.Add(message); },
+        }.RunAsync();
+        if (stage == "picker") { BComes(); picker.SetResult(target); }
+        if (stage == "lock") { BComes(); saveLock.Release(); }
+        var returned = await run;
+        return (File.Exists(target) ? File.ReadAllText(target) : null, returned, docPath, said.Count, saveLock.CurrentCount == 1);
+    }
+
+    var plain = await SaveAsWith("none");
+    Check(plain.file == "document A" && plain.returned != null && plain.docPath != null && plain.lockBack, "save as: nothing changing, A's text written and A given the path");
+    foreach (var stage in new[] { "picker", "lock", "flush" })
+    {
+        var held = await SaveAsWith(stage);
+        Check(held.file == null && held.returned == null && held.docPath == null && held.said == 1 && held.lockBack,
+            $"save as: B coming during the {stage} - nothing written, B given nothing, the stop logged");
+    }
+    var during = await SaveAsWith("write");
+    Check(during.file == "document A" && during.returned == null && during.docPath == null && during.lockBack, "save as: B coming during the write - A's file holds A's text, B given nothing");
+    var cancelledWrite = false;
+    var cancelled = await new SaveAsRun
+    {
+        Still = () => true,
+        Pick = () => Task.FromResult<string?>(null),
+        Flush = () => Task.FromResult(true),
+        Text = () => "x",
+        Write = (_, _) => { cancelledWrite = true; return Task.FromResult(true); },
+        Commit = (path, _) => path,
+    }.RunAsync();
+    Check(cancelled == null && !cancelledWrite, "save as: a cancelled picker writes nothing");
+
     // The theme designer through a loopback address (a Snap or Flatpak browser may not read ~/.local/share): the page
     // at the address given, nothing without the random token in the path, and the newest page under its name.
     using (var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) })

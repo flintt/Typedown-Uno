@@ -510,23 +510,49 @@ public sealed partial class DocumentViewModel : INotifyPropertyChanged, IDisposa
 
     public async Task<bool> SaveAsAsync()
     {
+        // The document is taken as the command comes in, before its first wait, and asked again after each
+        // (Services.SaveAsRun); it is given the new path only once that file holds its text.
         var documentId = DocumentId;
-        var path = await ui.PickSaveFileAsync(FilePath == null ? Loc.Get("Untitled") + ".md" : Path.GetFileName(FilePath));
-        if (path == null || DocumentId != documentId) return false;
         var previous = FilePath;
-        var target = Path.GetFullPath(path);
-        StopWatching();
-        FilePath = target;
-        var ok = await WriteAsync(target);
-        if (DocumentId != documentId || !string.Equals(FilePath, target, StringComparison.Ordinal)) return false;
-        if (!ok) FilePath = previous;
-        StartWatching();
-        if (ok)
+        bool Still() => DocumentId == documentId && string.Equals(FilePath, previous, StringComparison.Ordinal);
+        string? saved;
+        try
         {
-            if (previous != target) AutoBackup.Delete(previous, documentId); // the old (or untitled) backup no longer applies
-            FileOpened?.Invoke(target);
+            saved = await new SaveAsRun
+            {
+                Still = Still,
+                Lock = saveLock,
+                Pick = async () =>
+                {
+                    var picked = await ui.PickSaveFileAsync(previous == null ? Loc.Get("Untitled") + ".md" : Path.GetFileName(previous));
+                    return picked == null ? null : Path.GetFullPath(picked);
+                },
+                Flush = async () =>
+                {
+                    if (await FlushContentAsync()) return true;
+                    await ui.ShowErrorAsync(Loc.Get("CannotSave"), Loc.Get("EditorNotResponding"));
+                    return false;
+                },
+                Text = () => Markdown,
+                Write = (target, text) => WriteFileAsync(target, text, quiet: false),
+                Commit = (target, text) =>
+                {
+                    StopWatching();
+                    FilePath = target;
+                    CommitWritten(target, documentId, SafeFile.Hash(text));
+                    StartWatching();
+                    if (previous != target) AutoBackup.Delete(previous, documentId); // the old (or untitled) backup no longer applies
+                    FileOpened?.Invoke(target);
+                    return target;
+                },
+                Say = message => Services.Log.Write(message),
+            }.RunAsync();
         }
-        return ok;
+        finally
+        {
+            handlingExternalChange = false; // set by the write, kept until the document was given the file
+        }
+        return saved != null;
     }
 
     private async Task<bool> WriteAsync(string path, bool quiet = false)
@@ -549,9 +575,30 @@ public sealed partial class DocumentViewModel : INotifyPropertyChanged, IDisposa
         try
         {
             if (!await FlushContentAsync())
-                throw new IOException(Loc.Get("EditorNotResponding"));
+            {
+                if (!quiet) await ui.ShowErrorAsync(Loc.Get("CannotSave"), Loc.Get("EditorNotResponding"));
+                return false;
+            }
             if (DocumentId != documentId || !string.Equals(FilePath, path, StringComparison.Ordinal)) return false;
             var text = Markdown;
+            if (!await WriteFileAsync(path, text, quiet)) return false;
+            if (DocumentId != documentId || !string.Equals(FilePath, path, StringComparison.Ordinal)) return false;
+            CommitWritten(path, documentId, SafeFile.Hash(text));
+            return true;
+        }
+        finally
+        {
+            handlingExternalChange = false; // set by the write, kept until the document was given the file
+        }
+    }
+
+    // Writes the document's text to the file, in the shape the file was read in; false when it was refused or failed
+    // (said unless quiet). The document's state is not touched: the caller commits it if it is still the one shown,
+    // and clears handlingExternalChange after that - our own write must not look like an external change before.
+    private async Task<bool> WriteFileAsync(string path, string text, bool quiet)
+    {
+        try
+        {
             // A blank buffer over a file that has content is data loss unless the reader actually deleted the
             // text (an undoable edit): it happens when the editor is cleared programmatically — a stale/empty
             // load, a tab race, the document handed back blank — and Ctrl+Z cannot bring it back either. Refuse
@@ -567,16 +614,9 @@ public sealed partial class DocumentViewModel : INotifyPropertyChanged, IDisposa
                 Services.Log.Write($"auto-save skipped: {path} was decoded lossily; overwriting would replace its original bytes");
                 return false;
             }
-            var hash = SafeFile.Hash(text);
-            handlingExternalChange = true; // our own write must not look like an external change
+            handlingExternalChange = true;
             await SafeFile.WriteAllBytesAtomicAsync(path, (FileFormat ?? TextFileFormat.Default).GetBytes(text));
-            recentWrites.Note(path, hash);
-            if (DocumentId != documentId || !string.Equals(FilePath, path, StringComparison.Ordinal)) return false;
-            FileHash = hash;
-            DiskHash = hash;
-            Saved = CurrentHash == hash;
-            if (Saved) AutoBackup.Delete(path, documentId); // the file now holds this content; the crash backup is stale
-            CursorMemory.Flush();
+            recentWrites.Note(path, SafeFile.Hash(text));
             return true;
         }
         catch (Exception ex)
@@ -584,10 +624,16 @@ public sealed partial class DocumentViewModel : INotifyPropertyChanged, IDisposa
             if (!quiet) await ui.ShowErrorAsync(Loc.Get("CannotSave"), ex.Message);
             return false;
         }
-        finally
-        {
-            handlingExternalChange = false;
-        }
+    }
+
+    // The file now holds the text whose hash is given: that is the document's saved baseline.
+    private void CommitWritten(string path, string documentId, ulong hash)
+    {
+        FileHash = hash;
+        DiskHash = hash;
+        Saved = CurrentHash == hash;
+        if (Saved) AutoBackup.Delete(path, documentId); // the file now holds this content; the crash backup is stale
+        CursorMemory.Flush();
     }
 
     /// <summary>Asks about unsaved changes; true when the caller may proceed.</summary>
