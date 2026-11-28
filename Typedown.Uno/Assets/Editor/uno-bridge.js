@@ -537,7 +537,9 @@
     async function copyRichFigure(figure) {
         if (!figure || !figure.id) return false;
         var state = window.__typedownMuya && window.__typedownMuya.contentState;
-        if (state && typeof state.copyBlock === 'function') return !!(await state.copyBlock(figure));
+        // The editor's own block copy (CopyBlock). Not copyBlock: that is ContentState's deep copy of a block, which
+        // Paragraph > Duplicate uses; the bundle of 10-29 put its copy over it under that name.
+        if (state && typeof state.copyBlockToClipboard === 'function') return !!(await state.copyBlockToClipboard(figure));
         // Older bundles export the block Markdown first; the host replies after its text/plain clipboard call.
         var block = state && state.getBlock(figure.id);
         if (!block) return false;
