@@ -54,10 +54,87 @@ try
     Check(utf8Text == "中文\ntext", "line endings normalize in memory");
     Check(utf8Format.GetBytes(utf8Text).SequenceEqual(await File.ReadAllBytesAsync(utf8Path)), "UTF-8 bytes and line endings round-trip");
 
+    // A file's encoding found from its bytes, and the file written back in it (Typedown 412395bf, its TextFileFormatTests):
+    // every file with no byte order mark was read as UTF-8, a GBK, Big5, Shift-JIS or EUC-KR file came up as
+    // replacement characters and a save by hand wrote those over its text. A paragraph or so of each, with Markdown in
+    // it, read in a program running in English (code page 1252), so the language cannot be what found it.
+    Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+    foreach (var (encoding, label, text) in new[]
+    {
+        ("gb18030", "GB18030", "# 标题\n\n这是一段中文文本，用来测试编码识别是否正确。我们在这里写一些常见的汉字：天气、学习、工作、朋友、电脑、软件。\n\n- 列表项一\n- 列表项二\n\n```js\nconst 名字 = '值'\n```\n"),
+        ("big5", "BIG5", "# 標題\n\n這是一段繁體中文文本，用來測試編碼識別是否正確。我們在這裡寫一些常見的漢字：天氣、學習、工作、朋友、電腦、軟體。\n\n- 清單項目一\n- 清單項目二\n"),
+        ("shift_jis", "SHIFT_JIS", "# 見出し\n\nこれは文字コードの判定をテストするための日本語の文章です。ひらがな、カタカナ、漢字が混ざっています。東京、大阪、京都。\n\n- 項目一\n- 項目二\n"),
+        ("euc-kr", "EUC-KR", "# 제목\n\n이것은 인코딩 감지를 테스트하기 위한 한국어 문장입니다. 서울, 부산, 대구. 컴퓨터와 소프트웨어.\n\n- 항목 하나\n- 항목 둘\n"),
+        ("windows-1252", "WINDOWS-1252", "# Titre\n\nCeci est un texte français avec des accents : élève, à côté, garçon, Noël. Und ein deutscher Satz: Größe, Übung, schön, Mädchen.\n"),
+    })
+    {
+        foreach (var lineEnding in new[] { "\n", "\r\n" })
+        {
+            var bytes = Encoding.GetEncoding(encoding).GetBytes(text.Replace("\n", lineEnding));
+            var (read, format) = TextFileFormat.Read(bytes, ansiCodePage: 1252);
+            Check(read == text && format.EncodingLabel == label && !format.LossyDecode && format.GetBytes(read).SequenceEqual(bytes),
+                $"encoding: a {encoding} document ({(lineEnding == "\n" ? "LF" : "CRLF")}) read as written, {label}, saved byte for byte ({format.EncodingLabel})");
+            // Edited and saved: the file stays in its encoding, the edit in it, the line endings its own.
+            var edited = read + text.Split('\n')[0] + " 2\n";
+            var expected = Encoding.GetEncoding(encoding).GetBytes(edited.Replace("\n", lineEnding));
+            Check(format.GetBytes(edited).SequenceEqual(expected), $"encoding: a {encoding} document edited is saved in {encoding}, its line endings kept");
+        }
+        // As the editor opens a file from disk: the same.
+        var onDisk = Path.Combine(root, "legacy-" + encoding + ".md");
+        await File.WriteAllBytesAsync(onDisk, Encoding.GetEncoding(encoding).GetBytes(text));
+        var (fromDisk, diskFormat) = await TextFileFormat.ReadAsync(onDisk);
+        Check(fromDisk == text && !diskFormat.LossyDecode, $"encoding: a {encoding} file opened from disk shows its text ({diskFormat.EncodingLabel})");
+    }
+    foreach (var (encoding, label) in new (Encoding, string)[]
+    {
+        (new UTF8Encoding(false), "UTF-8"), (new UTF8Encoding(true), "UTF-8 BOM"),
+        (new UnicodeEncoding(false, true), "UTF-16 LE"), (new UnicodeEncoding(true, true), "UTF-16 BE"),
+    })
+    {
+        var text = "# 标题\n\n中文、日本語、한국어 and English.\n";
+        var bytes = encoding.GetPreamble().Concat(encoding.GetBytes(text)).ToArray();
+        var (read, format) = TextFileFormat.Read(bytes, ansiCodePage: 936);
+        Check(read == text && format.EncodingLabel == label && !format.LossyDecode && format.GetBytes(read).SequenceEqual(bytes),
+            $"encoding: {label} read as written and saved byte for byte, its mark kept or not ({format.EncodingLabel})");
+    }
+    foreach (var bigEndian in new[] { false, true })
+    {
+        var text = "# Notes\n\nSome text, 一些中文, and more text.\n";
+        var bytes = new UnicodeEncoding(bigEndian, false).GetBytes(text);
+        var (read, format) = TextFileFormat.Read(bytes, ansiCodePage: 936);
+        Check(read == text && !format.HasByteOrderMark && format.GetBytes(read).SequenceEqual(bytes),
+            $"encoding: UTF-16 {(bigEndian ? "BE" : "LE")} without its mark told by its zero bytes ({format.EncodingLabel})");
+    }
+    // A few Chinese characters: too short for the detector. The language's code page decides (936 in Chinese); in
+    // another language, pairs of high bytes that all read as Chinese are GBK; a few Western accents are not.
+    foreach (var text in new[] { "中文", "你好，世界", "# 笔记\n\n今天\n" })
+        foreach (var codePage in new[] { 936, 1252 })
+        {
+            var (read, format) = TextFileFormat.Read(Encoding.GetEncoding("gb18030").GetBytes(text), ansiCodePage: codePage);
+            Check(read == text && format.EncodingLabel == "GB18030" && !format.LossyDecode, $"encoding: \"{text.Replace("\n", " ")}\" in GBK, code page {codePage}, is GBK ({format.EncodingLabel})");
+        }
+    foreach (var text in new[] { "Größe", "élève à côté" })
+    {
+        var (read, format) = TextFileFormat.Read(Encoding.GetEncoding(1252).GetBytes(text), ansiCodePage: 1252);
+        Check(read == text && format.EncodingLabel != "GB18030", $"encoding: \"{text}\" in Windows-1252 is not taken for Chinese ({format.EncodingLabel})");
+    }
+    foreach (var text in new[] { "", "# Title\n\nplain text\n" })
+    {
+        var (read, format) = TextFileFormat.Read(Encoding.ASCII.GetBytes(text), ansiCodePage: 936);
+        Check(read == text && format.EncodingLabel == "UTF-8", $"encoding: {(text == "" ? "an empty file" : "plain ASCII")} is UTF-8");
+    }
+    // Bytes no encoding reads whole stay UTF-8 marked lossy, whatever the language: nothing saves over them unasked
+    // (DocumentViewModel.WriteFileAsync refuses an automatic save of such a file).
+    var undecodable = new byte[] { 0x23, 0x20, 0xFF, 0xFE, 0x80, 0x81, 0xC0, 0x0A, 0xF5, 0x90 };
+    foreach (var codePage in new[] { 65001, 936, 932, 1252 })
+    {
+        var (_, format) = TextFileFormat.Read(undecodable, ansiCodePage: codePage);
+        Check(format.EncodingLabel == "UTF-8" && format.LossyDecode, $"encoding: bytes no encoding reads whole, code page {codePage}, are UTF-8 marked lossy");
+    }
     var legacyPath = Path.Combine(root, "legacy.md");
-    await File.WriteAllBytesAsync(legacyPath, new byte[] { 0xD6, 0xD0, 0xCE, 0xC4 }); // GBK: 中文
+    await File.WriteAllBytesAsync(legacyPath, undecodable);
     var (_, legacyFormat) = await TextFileFormat.ReadAsync(legacyPath);
-    Check(legacyFormat.LossyDecode, "non-UTF-8 bytes are marked lossy");
+    Check(legacyFormat.LossyDecode, "encoding: an undecodable file opened from disk is marked lossy");
 
     // Folder search in files of a legacy encoding with no byte order mark, a few characters each (Typedown's audit of
     // 2026-11-24, F5): read as UTF-8 only, their ASCII words were found and their Chinese or Japanese not. Two

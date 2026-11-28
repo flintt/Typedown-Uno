@@ -58,7 +58,8 @@ public sealed partial class DocumentViewModel : INotifyPropertyChanged, IDisposa
     public string? FilePath { get => filePath; private set { filePath = value; OnPropertyChanged(); OnPropertyChanged(nameof(Title)); OnPropertyChanged(nameof(FileName)); } }
 
     /// <summary>The byte shape the open file was read in; a save puts it back rather than imposing our own.</summary>
-    public TextFileFormat FileFormat { get; private set; } = TextFileFormat.Default;
+    public TextFileFormat FileFormat { get => fileFormat; private set { fileFormat = value; OnPropertyChanged(); } }
+    private TextFileFormat fileFormat = TextFileFormat.Default;
 
     /// <summary>Undo steps for the document in front of the user; each tab keeps its own.</summary>
     public ContentHistory History { get; private set; } = new();

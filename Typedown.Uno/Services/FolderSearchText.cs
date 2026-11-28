@@ -4,8 +4,8 @@ namespace Typedown.Uno.Services;
 
 /// <summary>
 /// The text the folder search looks in: a file's bytes read as the editor opens them (<see cref="TextFileFormat"/>:
-/// its byte order mark, else UTF-8), and, for a file that is not UTF-8, as each legacy encoding of East Asia that reads
-/// it without loss. The contents were read as UTF-8 with no other reading, and a GBK, Big5 or Shift-JIS file's Chinese
+/// its byte order mark, else the encoding it is found to be in), and, for a file that is not UTF-8 or UTF-16, as each
+/// legacy encoding of East Asia that reads it without loss. The contents were read as UTF-8 with no other reading, and a GBK, Big5 or Shift-JIS file's Chinese
 /// or Japanese was never found - its ASCII words were; a few characters do not tell those encodings apart, so each
 /// reading that works is looked in. Ported from Typedown 925cc2b7 (d895333a; the audit of 2026-11-24, F5).
 /// </summary>
@@ -18,8 +18,9 @@ public static class FolderSearchText
     {
         var (text, format) = TextFileFormat.Read(bytes);
         yield return text;
-        // Read without loss (UTF-8, or a byte order mark's encoding): that is the file's text.
-        if (!format.LossyDecode) yield break;
+        // Read without loss as UTF-8 or UTF-16: that is the file's text. A legacy encoding the editor found may be the
+        // wrong one of three for a few characters (GBK, Big5, Shift-JIS), so the others are looked in too.
+        if (!format.LossyDecode && format.Encoding is UTF8Encoding or UnicodeEncoding or UTF32Encoding) yield break;
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
         var seen = new HashSet<string>(StringComparer.Ordinal) { text };
         foreach (var name in legacyEncodings)

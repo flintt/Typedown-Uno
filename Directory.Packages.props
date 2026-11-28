@@ -8,5 +8,7 @@
   <ItemGroup>
     <!-- The automation library (Typedown.Uno/Automation/Protocol) is shared with the Windows edition, which uses it. -->
     <PackageVersion Include="Newtonsoft.Json" Version="13.0.3" />
+    <!-- The charset detector the Windows edition finds a file's encoding with (Services/TextFileFormat.cs). -->
+    <PackageVersion Include="UTF.Unknown" Version="2.8.0" />
   </ItemGroup>
 </Project>

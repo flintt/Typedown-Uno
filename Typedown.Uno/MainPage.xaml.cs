@@ -200,6 +200,7 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
                 UpdateFolderRevealButton();
             }
             if (e.PropertyName is nameof(DocumentViewModel.FilePath) or nameof(DocumentViewModel.Saved)) _ = RefreshHomeAsync();
+            if (e.PropertyName is nameof(DocumentViewModel.FilePath) or nameof(DocumentViewModel.FileFormat)) UpdateFileFormatText();
         });
         document.RunOnUi += work => DispatcherQueue.TryEnqueue(async () => await work());
         document.FileOpened += path => DispatcherQueue.TryEnqueue(() => OnFileOpened(path));
@@ -399,6 +400,15 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
         if (!ReferenceEquals(OutlineList.SelectedItem, match)) OutlineList.SelectedItem = match;
         OutlineList.ScrollIntoView(match);
     }
+    // The file's encoding and line ending in the status bar, as Typedown's shows them ("GB18030 · LF"; a warning sign when
+    // the file did not read whole, so nothing saves over it unasked). Nothing for an untitled document: no file was read.
+    private void UpdateFileFormatText()
+    {
+        var format = document?.FileFormat;
+        FileFormatText.Text = document?.FilePath == null || format == null ? ""
+            : $"{format.EncodingLabel}{(format.LossyDecode ? " ⚠" : "")} · {format.LineEndingLabel}";
+    }
+
     private string? pendingWordCount;
     private string? shownWordCount;
     private DispatcherTimer? wordCountTimer;
