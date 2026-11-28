@@ -178,18 +178,12 @@ public static class FolderSearch
             if (contents >= ContentCap) break;
             token.ThrowIfCancellationRequested();
             filesRead++;
-            string? snippet = null;
+            string? snippet;
             try
             {
-                foreach (var line in File.ReadLines(path))
-                {
-                    token.ThrowIfCancellationRequested();
-                    var index = line.IndexOf(query, StringComparison.OrdinalIgnoreCase);
-                    if (index < 0) continue;
-                    var start = Math.Max(0, index - 40);
-                    snippet = (start > 0 ? "…" : "") + line.Substring(start, Math.Min(line.Length - start, 120)).Trim();
-                    break;
-                }
+                // As the editor reads the file, and in each East Asian legacy encoding that reads it (GBK, Big5,
+                // Shift-JIS, EUC-KR): read as UTF-8 only, such a file's Chinese or Japanese was never found.
+                snippet = FolderSearchText.FindLine(File.ReadAllBytes(path), query, token);
             }
             catch (OperationCanceledException) { throw; }
             catch { continue; }

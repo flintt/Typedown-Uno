@@ -33,9 +33,11 @@ public sealed class TextFileFormat
     /// Reads a file and returns its text with every line ending turned into "\n" — the editor only ever sees
     /// that — along with the shape to write back. A file with no byte order mark is read as UTF-8.
     /// </summary>
-    public static async Task<(string Text, TextFileFormat Format)> ReadAsync(string path)
+    public static async Task<(string Text, TextFileFormat Format)> ReadAsync(string path) => Read(await File.ReadAllBytesAsync(path));
+
+    /// <summary>A file's bytes read as <see cref="ReadAsync"/> reads the file.</summary>
+    public static (string Text, TextFileFormat Format) Read(byte[] bytes)
     {
-        var bytes = await File.ReadAllBytesAsync(path);
         var (encoding, bomLength) = DetectEncoding(bytes);
         var text = encoding.GetString(bytes, bomLength, bytes.Length - bomLength);
         var format = new TextFileFormat(encoding, bomLength > 0, DetectLineEnding(text), !RoundTrips(encoding, bytes, bomLength, text));

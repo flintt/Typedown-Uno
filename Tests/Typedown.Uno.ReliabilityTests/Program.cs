@@ -59,6 +59,29 @@ try
     var (_, legacyFormat) = await TextFileFormat.ReadAsync(legacyPath);
     Check(legacyFormat.LossyDecode, "non-UTF-8 bytes are marked lossy");
 
+    // Folder search in files of a legacy encoding with no byte order mark, a few characters each (Typedown's audit of
+    // 2026-11-24, F5): read as UTF-8 only, their ASCII words were found and their Chinese or Japanese not. Two
+    // characters do not tell GBK from Big5 or Shift-JIS, so each reading that works is looked in.
+    Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+    foreach (var (encoding, phrase) in new[] { ("gb18030", "北京"), ("gbk", "北京"), ("big5", "東京"), ("shift_jis", "東京"), ("euc-kr", "서울"), ("utf-8", "東京") })
+    {
+        var bytes = Encoding.GetEncoding(encoding).GetBytes("keyword " + phrase + "\r\nsecond line");
+        var found = FolderSearchText.FindLine(bytes, phrase);
+        Check(found == "keyword " + phrase, $"folder search: {phrase} found in a {encoding} file ({found ?? "not found"})");
+        // The ASCII words found in the editor's reading first, as the editor shows the file.
+        Check(FolderSearchText.FindLine(bytes, "KEYWORD")?.StartsWith("keyword ") == true && FolderSearchText.FindLine(bytes, "second") == "second line",
+            $"folder search: the ASCII words of a {encoding} file still found, line by line");
+    }
+    var gbkParagraph = Encoding.GetEncoding("gb18030").GetBytes("今天的会议记录：讨论了产品发布计划和市场推广方案，下周继续跟进。\n");
+    Check(FolderSearchText.FindLine(gbkParagraph, "产品发布") != null, "folder search: a GBK paragraph found");
+    Check(FolderSearchText.FindLine(gbkParagraph, "东京") == null && FolderSearchText.FindLine(gbkParagraph, "東京") == null,
+        "folder search: no false match in a GBK paragraph from another reading");
+    var utf8Bytes = Encoding.UTF8.GetBytes("中文 text");
+    Check(FolderSearchText.Readings(utf8Bytes).Count() == 1, "folder search: a UTF-8 file read once, as UTF-8");
+    var utf16Bytes = Encoding.Unicode.GetPreamble().Concat(Encoding.Unicode.GetBytes("中文 in UTF-16")).ToArray();
+    Check(FolderSearchText.FindLine(utf16Bytes, "中文") == "中文 in UTF-16" && FolderSearchText.Readings(utf16Bytes).Count() == 1,
+        "folder search: a file with a byte order mark read by it, once");
+
     var writes = new List<string>();
     var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
     var firstStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
