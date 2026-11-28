@@ -19,7 +19,8 @@ public sealed partial class DocumentViewModel : INotifyPropertyChanged, IDisposa
         Task<string?> PickOpenFileAsync();
         Task<string?> PickSaveFileAsync(string? suggestedName);
         Task<AskResult> AskSaveAsync(string fileName);
-        Task<bool> ConfirmAsync(string title, string message, string yes, string no);
+        /// <summary>True for <paramref name="yes"/>; <paramref name="noIsDefault"/>: Enter answers no, as Escape does.</summary>
+        Task<bool> ConfirmAsync(string title, string message, string yes, string no, bool noIsDefault = false);
         Task ShowErrorAsync(string title, string message);
         void ShowStatus(string message);
     }
@@ -39,6 +40,8 @@ public sealed partial class DocumentViewModel : INotifyPropertyChanged, IDisposa
     private CancellationTokenSource? autoSaveCts;
     private ulong? recoveredDiskHash;
     private bool initialRecoveryDone;
+    // Every file this window wrote lately, whichever tab it was in: one found back at an older of them was put back.
+    private readonly RecentWrites recentWrites = new();
 
     public string DocumentId { get; private set; } = Guid.NewGuid().ToString("N");
 
@@ -567,6 +570,7 @@ public sealed partial class DocumentViewModel : INotifyPropertyChanged, IDisposa
             var hash = SafeFile.Hash(text);
             handlingExternalChange = true; // our own write must not look like an external change
             await SafeFile.WriteAllBytesAtomicAsync(path, (FileFormat ?? TextFileFormat.Default).GetBytes(text));
+            recentWrites.Note(path, hash);
             if (DocumentId != documentId || !string.Equals(FilePath, path, StringComparison.Ordinal)) return false;
             FileHash = hash;
             DiskHash = hash;
@@ -701,6 +705,13 @@ public sealed partial class DocumentViewModel : INotifyPropertyChanged, IDisposa
             FileFormat = format; // whoever wrote it last decides the shape from now on
             var diskHash = SafeFile.Hash(text);
             if (diskHash == DiskHash || diskHash == FileHash) return; // nothing really changed
+            // The file holds what this window wrote before its last write: put back (a sync folder), not edited. Never
+            // reloaded without a question, whatever the reload settings say, and the question says so.
+            if (recentWrites.Before(path, diskHash) is DateTime putBack)
+            {
+                await AskAboutPutBackAsync(path, documentId, text, diskHash, putBack);
+                return;
+            }
             if (Saved || settings.AutoReload)
             {
                 await ApplyDiskTextAsync(text);
@@ -719,6 +730,53 @@ public sealed partial class DocumentViewModel : INotifyPropertyChanged, IDisposa
         finally
         {
             handlingExternalChange = false;
+        }
+    }
+
+    // Keeping the current text is the default (Enter, Escape): it is the newer one, and it is written to the file again
+    // at once, automatic saving on or not. The older version taken, the newer text is one undo step back.
+    private async Task AskAboutPutBackAsync(string path, string documentId, string text, ulong diskHash, DateTime putBack)
+    {
+        Services.Log.Write($"external change: '{Path.GetFileName(path)}' holds what was written here at {putBack:HH:mm:ss}, before the last write - put back by something else (a sync folder?)");
+        var useOlder = await ui.ConfirmAsync(Loc.Get("PutBackTitle"), Loc.Format("PutBackContent", Path.GetFileName(path), putBack.ToString("HH:mm:ss")),
+            Loc.Get("UseOlderVersion"), Loc.Get("KeepCurrentAndSave"), noIsDefault: true);
+        if (DocumentId != documentId || !string.Equals(FilePath, path, StringComparison.Ordinal)) return;
+        if (useOlder)
+        {
+            await ApplyDiskTextKeepingHistoryAsync(text);
+            return;
+        }
+        FileHash = diskHash;
+        DiskHash = diskHash;
+        Saved = CurrentHash == diskHash;
+        if (Saved) return;
+        Services.Log.Write($"external change: '{Path.GetFileName(path)}' put back; the text here kept and saved again");
+        await WriteAsync(path);
+    }
+
+    // As ApplyDiskTextAsync, but the text before stays in the undo history (a reload resets it).
+    private async Task ApplyDiskTextKeepingHistoryAsync(string text)
+    {
+        if (!EditorReady)
+        {
+            await ApplyDiskTextAsync(text);
+            return;
+        }
+        if (text != Markdown) Revision++;
+        History.Push(text, Cursor);
+        Markdown = text;
+        FileHash = CurrentHash = SafeFile.Hash(text);
+        DiskHash = FileHash;
+        Saved = true;
+        applyingHistory = true;
+        try
+        {
+            await transport.PostMessage("SetMarkdown", new { text, cursor = Cursor, basePath = BasePath, loadId = ++LoadId });
+            ConfirmedLoadId = LoadId;
+        }
+        finally
+        {
+            applyingHistory = false;
         }
     }
 

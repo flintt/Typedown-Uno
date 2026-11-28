@@ -3383,9 +3383,10 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
         };
     }
 
-    public async Task<bool> ConfirmAsync(string title, string message, string yes, string no)
+    public async Task<bool> ConfirmAsync(string title, string message, string yes, string no, bool noIsDefault = false)
     {
         var dialog = new ContentDialog { Title = title, Content = message, PrimaryButtonText = yes, CloseButtonText = no, XamlRoot = XamlRoot, RequestedTheme = DialogTheme };
+        if (noIsDefault) dialog.DefaultButton = ContentDialogButton.Close;
         return await ShowDialogAsync(dialog) == ContentDialogResult.Primary;
     }
 

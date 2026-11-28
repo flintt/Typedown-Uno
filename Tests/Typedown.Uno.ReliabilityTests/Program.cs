@@ -148,6 +148,22 @@ try
     Check(session?.Documents.Count == 2 && session.Documents[1].DocumentId == secondDraft && session.ActiveIndex == 1,
         "session preserves multiple untitled document ids and the active tab");
 
+    // A file put back to an older save of this window's (a sync folder writing the server's copy over the save): known
+    // by the hashes of the last 20 writes per file, not the last one; the last write, or a text never written, is an
+    // ordinary change.
+    var putBackPath = Path.Combine(root, "synced.md");
+    var writes20 = new RecentWrites();
+    writes20.Note(putBackPath, 1);
+    writes20.Note(putBackPath, 2);
+    writes20.Note(putBackPath, 3);
+    Check(writes20.Before(putBackPath, 1) != null && writes20.Before(putBackPath, 2) != null, "put back: a file back at an earlier write of this window's is known");
+    Check(writes20.Before(putBackPath, 3) == null, "put back: the file holding the last write is not");
+    Check(writes20.Before(putBackPath, 99) == null && writes20.Before(Path.Combine(root, "other.md"), 1) == null, "put back: a text never written, or another file's, is not");
+    writes20.Note(putBackPath, 1);
+    Check(writes20.Before(putBackPath, 1) == null && writes20.Before(putBackPath, 3) != null, "put back: a text written again is the last write again");
+    for (ulong h = 100; h < 120; h++) writes20.Note(putBackPath, h);
+    Check(writes20.Before(putBackPath, 2) == null && writes20.Before(putBackPath, 100) != null, "put back: only the last 20 writes are kept");
+
     // The theme designer through a loopback address (a Snap or Flatpak browser may not read ~/.local/share): the page
     // at the address given, nothing without the random token in the path, and the newest page under its name.
     using (var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) })
