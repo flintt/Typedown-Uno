@@ -76,6 +76,27 @@ public static class AutoBackup
         }
     }
 
+    /// <summary>
+    /// A file's backup taken over as the untitled document <paramref name="documentId"/>'s: for a file of the last
+    /// session that is gone, whose unsaved text no restore offered any more - dropped with the file, the backup stayed
+    /// on disk, never read (Typedown db8f1540, the audit's A06). The text comes back as an untitled tab. False when
+    /// there is none, or it could not be moved (an untitled backup already there is not written over).
+    /// </summary>
+    public static bool AdoptAsUntitled(string path, string documentId)
+    {
+        try
+        {
+            var named = PathFor(path, documentId);
+            if (!File.Exists(named)) return false;
+            File.Move(named, PathFor(null, documentId), overwrite: false);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     private static string LegacyUntitledPath => Path.Combine(BackupFolder, $"{SafeFile.Hash(""):x}_");
 
     /// <summary>The old build had one shared empty-path backup. The first new untitled document claims it.</summary>

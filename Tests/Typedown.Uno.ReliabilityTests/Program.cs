@@ -178,6 +178,32 @@ try
     Check(slowSession?.ActiveIndex == 1, "session: the active document followed");
     Check(looked == 3, $"session: each file looked for once ({looked})");
 
+    // A file of the session gone with unsaved text (Typedown's A06): its backup taken over as an untitled document's,
+    // the entry kept in its place with its id and no path - dropped with the file, the backup stayed on disk unread.
+    // A file gone with no backup is dropped as before; a file there keeps its own backup.
+    var goneEdited = Path.Combine(root, "gone-edited.md");
+    var goneEditedId = Guid.NewGuid().ToString("N");
+    var keptHere = Path.Combine(root, "kept-here.md");
+    await File.WriteAllTextAsync(keptHere, "on disk");
+    var keptHereId = Guid.NewGuid().ToString("N");
+    await AutoBackup.BackupAsync(goneEdited, goneEditedId, "unsaved words");
+    await AutoBackup.BackupAsync(keptHere, keptHereId, "edits to a file still there");
+    SessionMemory.Save(new[]
+    {
+        new SessionMemory.DocumentEntry { FilePath = goneFile },
+        new SessionMemory.DocumentEntry { FilePath = goneEdited, DocumentId = goneEditedId },
+        new SessionMemory.DocumentEntry { FilePath = keptHere, DocumentId = keptHereId },
+    }, 2, root);
+    await SessionMemory.FlushAsync();
+    var recovered = SessionMemory.Load();
+    Check(recovered != null && recovered.Documents.Select(d => (d.FilePath, d.DocumentId)).SequenceEqual(new[] { ((string?)null, goneEditedId), (keptHere, keptHereId) }),
+        "session: a file gone with unsaved text kept as an untitled document with its id; one gone with none dropped");
+    Check(AutoBackup.Read(null, goneEditedId) == "unsaved words" && !AutoBackup.Exists(goneEdited, goneEditedId),
+        "session: the gone file's backup moved to the untitled document, not copied");
+    Check(AutoBackup.Read(keptHere, keptHereId) == "edits to a file still there", "session: a file still there keeps its own backup");
+    Check(recovered?.ActiveIndex == 1, "session: the active document followed");
+    Check(!AutoBackup.AdoptAsUntitled(goneEdited, goneEditedId), "session: nothing left to take over the second time");
+
     // A file put back to an older save of this window's (a sync folder writing the server's copy over the save): known
     // by the hashes of the last 20 writes per file, not the last one; the last write, or a text never written, is an
     // ordinary change.

@@ -38,6 +38,15 @@ public static class SessionMemory
             var activeId = session.ActiveIndex >= 0 && session.ActiveIndex < session.Documents.Count
                 ? session.Documents[session.ActiveIndex].DocumentId : null;
             var found = Look(session.Documents.Where(d => d.FilePath != null).Select(d => d.FilePath!));
+            // A file gone with unsaved text (its crash backup) comes back as an untitled document of that text, in its
+            // place and with its id: dropped with the file, the backup stayed on disk with no restore offering it
+            // (Typedown db8f1540, the audit's A06).
+            foreach (var gone in session.Documents.Where(d => d.FilePath != null && found[d.FilePath] == false))
+            {
+                if (!AutoBackup.AdoptAsUntitled(gone.FilePath!, gone.DocumentId)) continue;
+                Log.Write($"session: {Path.GetFileName(gone.FilePath)} is gone; its unsaved text kept as an untitled document");
+                gone.FilePath = null;
+            }
             session.Documents = session.Documents.Where(d => d.FilePath == null || found[d.FilePath] != false).ToList();
             session.ActiveIndex = Math.Max(0, activeId == null ? 0 : session.Documents.FindIndex(d => d.DocumentId == activeId));
             return session;

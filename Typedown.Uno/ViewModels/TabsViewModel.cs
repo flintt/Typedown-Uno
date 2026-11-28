@@ -279,8 +279,10 @@ public sealed class TabsViewModel : INotifyPropertyChanged
             tab.IsDirty = !document.Saved;
             return;
         }
-        // An untitled tab has a crash backup; a named file can disappear after SessionMemory.Load checked it.
-        var backup = tab.FilePath == null ? AutoBackup.Read(null, tab.DocumentId) : null;
+        // An untitled tab has a crash backup; a named file can disappear after SessionMemory.Load checked it - the tab
+        // becomes untitled, and the file's unsaved text (its backup) comes with it rather than staying on disk unread
+        // (the audit's A06, as SessionMemory.Load does for a file gone at the start).
+        var backup = tab.FilePath == null || AutoBackup.AdoptAsUntitled(tab.FilePath, tab.DocumentId) ? AutoBackup.Read(null, tab.DocumentId) : null;
         if (tab.FilePath != null) tab.FilePath = null;
         await document.ResetToUntitledAsync(tab.DocumentId, discardCurrent: false, recoveredText: backup);
         tab.IsDeferred = false;
