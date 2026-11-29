@@ -40,8 +40,10 @@ The same C# + XAML codebase (Uno Platform, Skia desktop) runs on **Linux, Window
 ## Features
 
 - **WYSIWYG Markdown** — tables, math ($\LaTeX$), fenced code with syntax highlighting, diagrams (Mermaid / flowchart / sequence / Vega-Lite / PlantUML), task lists, footnotes — plus **source-code**, **focus**, **typewriter** and **reading** modes.
-- **Tabs & windows** — `Ctrl+Shift+N` opens an independent window; `Ctrl+N` a tab. Single-click previews from the file tree, double-click pins; `Ctrl+Tab` cycles; each dirty tab is asked about on close; the last session is restored at startup.
-- **Never lose work** — atomic saves, a **crash backup** of unsaved edits offered for recovery on the next open (even with auto-save off or before the file has a name), external-change detection, optional auto-save, and per-file cursor/scroll memory.
+- **Tabs & windows** — `Ctrl+Shift+N` opens an independent window; `Ctrl+N` a tab. Single-click previews from the file tree, double-click pins; `Ctrl+Tab` cycles; `Ctrl+P` quick open; a tab's right-click menu closes others or those to the right; each dirty tab is asked about on close; the last session is restored at startup; a file open in one window is brought forward, never opened twice.
+- **Never lose work** — atomic saves, a **crash backup** of unsaved edits offered for recovery on the next open (even with auto-save off or before the file has a name), external-change detection (a file a sync folder put back to an older save is asked about, your text kept), optional auto-save, and per-file cursor/scroll memory.
+- **Any encoding** — GBK, Big5, Shift-JIS, EUC-KR and other files without a BOM open as written and are saved back in their encoding, shown in the status bar; a file that cannot be read exactly is never overwritten without asking.
+- **Context menu & outline** — the right-click menu offers what fits the object under it (a table, a link, code, a formula, a diagram, a picture); drag a heading in the outline to move its section. A **scratchpad** window keeps quick notes (Settings → General).
 - **Home & sidebar** — optional home on empty tabs for recent files and folders; file and folder favorites in the sidebar; file tree, clickable outline (with current-heading follow), and folder search grouped by filename and content matches.
 - **Find** — `Ctrl+F` in-page find with highlight and previous/next; browse and jump to document matches in the sidebar.
 - **Copy tables & diagrams** — paste tables with their structure and copy diagrams as images.
