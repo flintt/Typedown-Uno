@@ -408,7 +408,21 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
         foreach (var it in items) if (it.Slug == currentOutlineSlug) { match = it; break; }
         if (match == null) { OutlineList.SelectedItem = null; return; }
         if (!ReferenceEquals(OutlineList.SelectedItem, match)) OutlineList.SelectedItem = match;
-        OutlineList.ScrollIntoView(match);
+        // Brought into view only when it is not in view, once the list has laid its rows out: a list just given its new
+        // rows (an edit's outline) has none yet, and Uno's ScrollIntoView then put the row at the top though it was in
+        // view - after a section dragged, the outline scrolled away from where it was let go.
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (!ReferenceEquals(OutlineList.SelectedItem, match) || OutlineRowInView(match)) return;
+            OutlineList.ScrollIntoView(match);
+        });
+    }
+
+    private bool OutlineRowInView(OutlineItem item)
+    {
+        if (OutlineList.ContainerFromItem(item) is not FrameworkElement row || row.ActualHeight <= 0) return false;
+        var bounds = row.TransformToVisual(OutlineList).TransformBounds(new Windows.Foundation.Rect(0, 0, row.ActualWidth, row.ActualHeight));
+        return bounds.Top >= 0 && bounds.Bottom <= OutlineList.ActualHeight;
     }
     // The file's encoding and line ending in the status bar, as Typedown's shows them ("GB18030 · LF"; a warning sign when
     // the file did not read whole, so nothing saves over it unasked). Nothing for an untitled document: no file was read.
@@ -1032,6 +1046,16 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
                 }
                 // Keep the last table of contents so switching to the outline shows it without waiting for an edit.
                 if (args?["tocUnchanged"]?.GetValue<bool>() != true) latestToc = state?["toc"];
+                // The visual editor's current heading is the caret's (the report's cur), as Typedown's outline marks it;
+                // reading mode's follows the page as it scrolls (OutlineCurrent), which the caret there would not. None
+                // when a selection spans two sections: the mark stays.
+                if (!settings.ReadOnly && state?["cur"]?["slug"]?.GetValue<string>() is string caretSlug)
+                    DispatcherQueue.TryEnqueue(() =>
+                    {
+                        if (caretSlug == currentOutlineSlug) return;
+                        currentOutlineSlug = caretSlug;
+                        MarkOutlineCurrent();
+                    });
                 if (settings.SidePaneOpen && settings.SidePanePage == 1 && !searchOpen)
                 {
                     var tocJson = latestToc?.ToJsonString();

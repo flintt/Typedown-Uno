@@ -2,7 +2,9 @@
 # A heading dragged in the side pane's outline moves its section in the document (Typedown 7fdbe8e72, e8fe8b1e5): let go
 # on a row's upper third, before that heading; on its middle, into it as its last sub-section, the levels lowered with it;
 # Ctrl+Z puts the document back in one step. Into its own section nothing moves; in reading mode no drag. The file on disk
-# is not written (nothing saved). Before, the outline's rows could only be clicked.
+# is not written (nothing saved). After a move the outline marks the section moved, where the caret goes with it, and
+# does not run down to a heading marked before. Before, the outline's rows could only be clicked; then a heading marked
+# before the move stayed marked and the outline scrolled to where it had gone.
 #
 # Runs under Xvfb + xfwm4 in an isolated profile, in English, the outline open in the side pane (a 1200x800 screen): the
 # drags are real (xdotool: the button pressed on a row, the pointer moved in steps, let go), Ctrl+Z and Ctrl+Shift+R real
@@ -109,4 +111,31 @@ original && pass "in reading mode a drag moves nothing" || fail "in reading mode
 grep -q 'outline: drag of .* refused (reading mode)' "$LOG" && pass "the log says the drag was refused in reading mode" || fail "the log: $(grep 'outline:' "$LOG" | tail -2)"
 xdotool mousemove 700 600 click 1; sleep 0.5; xdotool key ctrl+shift+r; sleep 2
 cmp -s "$F" "$T/sections.orig" && pass "the file on disk untouched throughout" || fail "the file changed on disk"
+
+# 6. A long document, the caret at its start (Section 1 the current heading): Section 1 let go on Section 5's lower
+# third, after it. The caret goes with it: the outline marks Section 1 where it is now (row 4) and does not scroll.
+L=$T/docs/long.md
+python3 - "$L" <<'PY'
+import sys
+para = 'Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.'
+open(sys.argv[1], 'w').write(''.join(f'# Section {n}\n\n' + ''.join(f'{para} ({n}.{p})\n\n' for p in range(1, 7)) for n in range(1, 21)))
+PY
+ctl open "$L" > /dev/null
+LID=
+for _ in $(seq 1 40); do
+  LID=$(ctl documents 2>/dev/null | python3 -c 'import json,sys; print(next(d["documentId"] for d in json.load(sys.stdin)["documents"] if (d.get("path") or "").endswith("long.md")))' 2>/dev/null) && [ -n "$LID" ] && break
+  sleep 0.5
+done
+long_headings() { ctl get "$LID" --latest --text | python3 -c 'import json,sys; print(",".join(l[10:] for l in json.load(sys.stdin)["text"].split("\n") if l.startswith("# ")))'; }
+until_ok '[ "$(long_headings 2>/dev/null)" = "$(seq -s, 1 20)" ]' 20 || fail "the long document did not show: $(long_headings 2>/dev/null)"
+sleep 3
+moves=$(grep -c 'outline: current heading after the move' "$LOG")
+drag "$(row 0)" $(( $(row 4) + 13 ))
+until_ok '[ "$(long_headings)" = "2,3,4,5,1,$(seq -s, 6 20)" ]' 5 && pass "Section 1 dragged onto Section 5's lower third goes after it" || fail "after the drag in the long document: $(long_headings)"
+until_ok '[ "$(grep -c "outline: current heading after the move" "$LOG")" -gt "$moves" ]' 5
+after=$(grep 'outline: current heading after the move' "$LOG" | tail -1)
+case "$after" in
+  *"row 4 of 20, the outline scrolled to 0") pass "after the move the outline marks the section moved, where it went (Section 1, row 4), and stays where it was" ;;
+  *) fail "after the move: ${after:-the log says nothing of the current heading}" ;;
+esac
 end
