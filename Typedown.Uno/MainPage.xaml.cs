@@ -124,6 +124,7 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
         this.InitializeComponent();
         FavoritesList.ItemsSource = favoriteItems;
         RefreshFavoritesPane();
+        HookOutlineDrag();
         // The menu items show their shortcuts; the page's accelerators need no tooltips of their own (Ctrl+, read
         // "Ctrl+None" in one).
         KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
@@ -189,6 +190,9 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
         transport = new EditorTransport(PostToEditor);
         document = new DocumentViewModel(transport, this, settings);
         tabs = new TabsViewModel(document, settings);
+        // A file open in another window is shown there, whichever way it is opened here (the Open dialog, the recent
+        // list, the folder pane, a drop, a link, a file handed over by another launch): never in two windows at once.
+        tabs.ShownElsewhere = path => App.ShowWhereOpen(path, this) != null;
         WireHistoryItems(); // the menus were built before the document existed
         document.PropertyChanged += (_, e) => DispatcherQueue.TryEnqueue(() =>
         {
@@ -200,6 +204,9 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
                 UpdateFolderRevealButton();
             }
             if (e.PropertyName is nameof(DocumentViewModel.FilePath) or nameof(DocumentViewModel.Saved)) _ = RefreshHomeAsync();
+            if (e.PropertyName is nameof(DocumentViewModel.FilePath) or nameof(DocumentViewModel.FileFormat)) UpdateFileFormatText();
+            // Saved (by hand, automatically, another tab shown) or another file: its time on disk read again.
+            if (e.PropertyName is nameof(DocumentViewModel.FilePath) or nameof(DocumentViewModel.Saved) or nameof(DocumentViewModel.FileFormat)) UpdateLastSaved();
         });
         document.RunOnUi += work => DispatcherQueue.TryEnqueue(async () => await work());
         document.FileOpened += path => DispatcherQueue.TryEnqueue(() => OnFileOpened(path));
@@ -207,6 +214,9 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
         tabs.PropertyChanged += (_, _) => DispatcherQueue.TryEnqueue(UpdateTabBar);
         TabBar.TabItemsSource = tabs.Tabs;
         settings.PropertyChanged += OnSettingChanged;
+        // A copy the clipboard never took (another program held it for the whole retry): said in the status bar, not in
+        // a dialog over the document (Typedown's card).
+        Services.ClipboardWrite.GaveUp += OnClipboardWriteGaveUp;
         // The settings are one object shared by every window, so a page that goes away has to take its handlers
         // with it — otherwise the next settings change runs them against a window that no longer exists.
         Unloaded += (_, _) =>
@@ -228,8 +238,9 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
         {
             if (startupFile != null)
             {
-                await tabs.OpenFileAsync(startupFile);
-                foreach (var more in options.MoreFiles ?? Array.Empty<string>()) await tabs.OpenFileAsync(more);
+                // One after another, each waiting for the one before (TabsViewModel.OpenFilesAsync): opened straight off,
+                // one was refused while the tab strip's selection of its own was taken for a tab change.
+                await tabs.OpenFilesAsync(new[] { startupFile }.Concat(options.MoreFiles ?? Array.Empty<string>()));
             }
             else
             {
@@ -399,6 +410,85 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
         if (!ReferenceEquals(OutlineList.SelectedItem, match)) OutlineList.SelectedItem = match;
         OutlineList.ScrollIntoView(match);
     }
+    // The file's encoding and line ending in the status bar, as Typedown's shows them ("GB18030 · LF"; a warning sign when
+    // the file did not read whole, so nothing saves over it unasked). Nothing for an untitled document: no file was read.
+    private void UpdateFileFormatText()
+    {
+        var format = document?.FileFormat;
+        FileFormatText.Text = document?.FilePath == null || format == null ? ""
+            : $"{format.EncodingLabel}{(format.LossyDecode ? " ⚠" : "")} · {format.LineEndingLabel}";
+    }
+
+    // ---- the status bar's save state and zoom (Typedown efce40aa4, d2fb25afd, 6a7356057) ----------------------------
+
+    private DateTime? lastSaved;
+    private int lastSavedAsked;
+
+    // When the file was last saved: its time on disk, read off the UI thread (a network folder can be slow). A later ask
+    // (another tab, another save) answered first wins.
+    private async void UpdateLastSaved()
+    {
+        var path = document?.FilePath;
+        var asked = ++lastSavedAsked;
+        DateTime? when = null;
+        if (!string.IsNullOrEmpty(path))
+        {
+            try { when = await Task.Run(() => File.Exists(path) ? File.GetLastWriteTime(path) : (DateTime?)null); }
+            catch (Exception ex) { Services.Log.Write($"status bar: last saved of {Path.GetFileName(path)}: {ex.Message}"); }
+        }
+        if (asked != lastSavedAsked) return;
+        lastSaved = when;
+        ShowSaveState();
+    }
+
+    private static System.Globalization.CultureInfo InterfaceCulture()
+    {
+        try { return System.Globalization.CultureInfo.GetCultureInfo(Loc.Language); }
+        catch (System.Globalization.CultureNotFoundException) { return System.Globalization.CultureInfo.CurrentCulture; }
+    }
+
+    // "Saved · 14:32" (the home page's RecentTime rule), "Not saved · 14:32" with changes since; the tip has the whole date
+    // and time. An untitled document: "Not saved" once it has text of its own, nothing while it is blank.
+    private void ShowSaveState()
+    {
+        if (document == null) return;
+        var culture = InterfaceCulture();
+        var state = document.FilePath == null && document.Saved ? "" : Loc.Get(document.Saved ? "SaveStateSaved" : "SaveStateUnsaved");
+        var shown = state + (lastSaved is { } when && state.Length > 0 ? " \u00B7 " + RecentTime.Format(when, DateTime.Now, culture) : "");
+        // In the log as it changes (a state and a time, nothing of the document): what the desktop check reads.
+        if (shown != SaveStateText.Text) Services.Log.Write($"status bar: save state '{shown}'");
+        SaveStateText.Text = shown;
+        ToolTipService.SetToolTip(SaveStateText, lastSaved is { } saved ? Loc.Format("SaveStateLastSaved", saved.ToString("F", culture)) : null);
+    }
+
+    // The zoom's percent, and each button's tip with its shortcut as set now.
+    private void ShowZoom()
+    {
+        var percent = $"{EditorZoom.Percent(settings.FontSize)}%";
+        if (ZoomResetButton.Content as string != percent) Services.Log.Write($"status bar: zoom {percent}");
+        ZoomResetButton.Content = percent;
+        void Tip(FrameworkElement button, string key, ShortcutCommand command)
+        {
+            var keys = settings.Shortcuts.Get(command).ToString();
+            ToolTipService.SetToolTip(button, keys.Length == 0 ? Loc.Get(key) : $"{Loc.Get(key)} ({keys})");
+        }
+        Tip(ZoomOutButton, "CmdZoomOut", ShortcutCommand.ZoomOut);
+        Tip(ZoomResetButton, "CmdResetZoom", ShortcutCommand.ResetZoom);
+        Tip(ZoomInButton, "CmdZoomIn", ShortcutCommand.ZoomIn);
+    }
+
+    private void ZoomIn() => settings.FontSize = EditorZoom.In(settings.FontSize);
+
+    private void ZoomOut() => settings.FontSize = EditorZoom.Out(settings.FontSize);
+
+    private void ResetZoom() => settings.FontSize = EditorZoom.DefaultFontSize;
+
+    private void OnZoomOutClick(object sender, RoutedEventArgs e) => ZoomOut();
+
+    private void OnZoomInClick(object sender, RoutedEventArgs e) => ZoomIn();
+
+    private void OnZoomResetClick(object sender, RoutedEventArgs e) => ResetZoom();
+
     private string? pendingWordCount;
     private string? shownWordCount;
     private DispatcherTimer? wordCountTimer;
@@ -448,6 +538,25 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
         cut = Loc.Get("Cut"),
         paste = Loc.Get("Paste"),
         selectAll = Loc.Get("SelectAll"),
+        undo = Loc.Get("Undo"),
+        redo = Loc.Get("Redo"),
+        copyAs = Loc.Get("CopyAsMenu"),
+        plainText = Loc.Get("PlainTextFormat"),
+        pasteAsPlainText = Loc.Get("PasteAsPlainText"),
+        // Put in scratchpad, with the scratchpad on (Settings > General); none otherwise, and the page shows no such item.
+        putInScratchpad = settings.ScratchpadEnabled ? Loc.Get("PutInScratchpad") : "",
+        putInScratchpadKey = settings.ScratchpadEnabled ? settings.Shortcuts.Get(ShortcutCommand.PutInScratchpad).ToString() : "",
+        // the items for the object right-clicked (uno-bridge's menuObject)
+        copyTable = Loc.Get("CopyTable"),
+        table = Loc.Get("TableSubmenu"),
+        openLink = Loc.Get("OpenLinkItem"),
+        copyLinkAddress = Loc.Get("CopyLinkAddress"),
+        editLink = Loc.Get("EditLinkItem"),
+        removeLink = Loc.Get("RemoveLink"),
+        copyCode = Loc.Get("CopyCodeItem"),
+        copyFormula = Loc.Get("CopyFormulaItem"),
+        copyDiagram = Loc.Get("CopyDiagramItem"),
+        openImageLocation = Loc.Get("OpenImageLocation"),
         // the floating tools the page draws for the editor
         duplicate = Loc.Get("Duplicate"),
         insertBefore = Loc.Get("InsertBefore"),
@@ -482,24 +591,8 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
     {
         try
         {
-            var view = Clipboard.GetContent();
-            if (view == null || !view.Contains(StandardDataFormats.Text)) return;
-            var text = await view.GetTextAsync();
+            var (text, html) = await ReadClipboardForPasteAsync();
             if (string.IsNullOrEmpty(text)) return;
-            // Text copied from the editor also carries HTML; handing it over keeps bold, links and the rest,
-            // exactly as Ctrl+V does. Except for our own copy: its HTML has the pictures at their absolute file
-            // addresses (for Word), and turned back into Markdown that put C:/... where the document had a relative
-            // path. Our copy comes back as the Markdown it was copied as.
-            string? html = null;
-            var ours = lastCopiedText != null && text.Replace("\r\n", "\n") == lastCopiedText.Replace("\r\n", "\n");
-            if (!ours && view.Contains(StandardDataFormats.Html))
-            {
-                try { html = await view.GetHtmlFormatAsync(); } catch { }
-                // Windows wraps the fragment in a CF_HTML header; the editor wants the markup only.
-                var start = html?.IndexOf("<!--StartFragment-->", StringComparison.OrdinalIgnoreCase) ?? -1;
-                var end = html?.IndexOf("<!--EndFragment-->", StringComparison.OrdinalIgnoreCase) ?? -1;
-                if (start >= 0 && end > start) html = html![(start + "<!--StartFragment-->".Length)..end];
-            }
             await Post("Paste", new { type = "normal", text, html });
         }
         catch (Exception ex)
@@ -508,11 +601,105 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
         }
     }
 
+    /// <summary>
+    /// The clipboard's text, and its HTML when another program put some there, as Ctrl+V pastes them. Text copied from
+    /// the editor also carries HTML; handing it over keeps bold, links and the rest. Except for our own copy: its HTML has
+    /// the pictures at their absolute file addresses (for Word), and turned back into Markdown that put C:/... where the
+    /// document had a relative path. Our copy comes back as the Markdown it was copied as.
+    /// </summary>
+    private async Task<(string? text, string? html)> ReadClipboardForPasteAsync()
+    {
+        if (!await ClipboardAnswersAsync()) return (null, null);
+        var view = Clipboard.GetContent();
+        if (view == null || !view.Contains(StandardDataFormats.Text)) return (null, null);
+        var text = await view.GetTextAsync();
+        if (string.IsNullOrEmpty(text)) return (null, null);
+        string? html = null;
+        var ours = lastCopiedText != null && text.Replace("\r\n", "\n") == lastCopiedText.Replace("\r\n", "\n");
+        if (!ours && view.Contains(StandardDataFormats.Html))
+        {
+            try { html = await view.GetHtmlFormatAsync(); } catch { }
+            // Windows wraps the fragment in a CF_HTML header; the editor wants the markup only.
+            var start = html?.IndexOf("<!--StartFragment-->", StringComparison.OrdinalIgnoreCase) ?? -1;
+            var end = html?.IndexOf("<!--EndFragment-->", StringComparison.OrdinalIgnoreCase) ?? -1;
+            if (start >= 0 && end > start) html = html![(start + "<!--StartFragment-->".Length)..end];
+        }
+        return (text, html);
+    }
+
+    /// <summary>
+    /// File > New from clipboard (Alt+Shift+N), as Typedown's FileViewModel.NewFromClipboardAsync: a new tab, shown, with
+    /// what the clipboard holds pasted in as Ctrl+V pastes it - text as it is, a web page's formatting as Markdown - once
+    /// the page has the new document (before, the paste went into the one it had), also in reading mode (the page takes
+    /// that paste, marked intoNew, and no other there: Typedown 9e4299ecb). With no text there, it says so and makes no tab.
+    /// </summary>
+    private async Task NewFromClipboardAsync()
+    {
+        if (tabs == null || document == null) return;
+        string? text = null, html = null;
+        try { (text, html) = await ReadClipboardForPasteAsync(); }
+        catch (Exception ex) { Services.Log.Write($"new from clipboard: the clipboard could not be read: {ex.GetType().Name} {ex.Message}"); }
+        if (string.IsNullOrEmpty(text))
+        {
+            Services.Log.Write("new from clipboard: no text on the clipboard; no tab made");
+            var dialog = new ContentDialog
+            {
+                Title = Loc.Get("CmdNewFromClipboard"),
+                Content = new TextBlock { Text = Loc.Get("NoClipboardText"), TextWrapping = TextWrapping.Wrap },
+                CloseButtonText = Loc.Get("OK"),
+                XamlRoot = XamlRoot,
+                RequestedTheme = DialogTheme,
+            };
+            await ShowDialogAsync(dialog);
+            return;
+        }
+        // A blank untitled document is the new one already (File > New makes no second).
+        if (homeVisible && document.IsBlank) { homeDismissedDocumentId = document.DocumentId; homeDismissedLoadId = document.LoadId; await RefreshHomeAsync(); }
+        else await tabs.NewTabAsync();
+        if (!document.IsBlank) { Services.Log.Write("new from clipboard: no new document (a tab change under way)"); return; }
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (document.ConfirmedLoadId < document.LoadId && clock.ElapsedMilliseconds < 10000) await Task.Delay(50);
+        Services.Log.Write($"new from clipboard: the new document in the page after {clock.ElapsedMilliseconds} ms; pasting {text.Length} characters{(html != null ? " with HTML" : "")}");
+        await Post("Paste", new { type = "normal", text, html, intoNew = true });
+        await Post("TakeKeyboard", null);
+        editorHadKeyboard = true;
+        Services.WebViewCaret.Focus(EditorView);
+    }
+
+    /// <summary>
+    /// Linux: whether the clipboard's owner says what it offers within a moment. Another program holding the clipboard and
+    /// never answering (as Windows' "OpenClipboard failed", Typedown d6df6d4d9) is taken as a clipboard with nothing on
+    /// it now - logged, no error, nothing waited for: a read of Uno's or WebKit's would wait for it for half a minute.
+    /// </summary>
+    private static async Task<bool> ClipboardAnswersAsync()
+    {
+        if (!Services.GtkClipboard.IsAvailable) return true;
+        if (await Services.GtkClipboard.ReadTargetsAsync() != null) return true;
+        Services.Log.Write($"clipboard: its owner did not answer within {Services.GtkClipboard.AnswerTimeoutMs} ms (held by another program?); nothing pasted");
+        return false;
+    }
+
+    /// <summary>
+    /// Put in scratchpad (Edit, the page's context menu, Ctrl+Alt+J), as Typedown's EditorViewModel.PutInScratchpad: the
+    /// selection as Markdown (the visual editor's as Copy as Markdown has it, the source's as it is) added at the end of
+    /// the scratchpad, a blank line before it, and the scratchpad shown with the end of its text in sight. Nothing
+    /// selected, or the scratchpad off: nothing. The log says how many characters (none of the text).
+    /// </summary>
+    private async Task PutInScratchpadAsync()
+    {
+        if (document == null || !settings.ScratchpadEnabled) return;
+        var text = await document.QuerySelectionMarkdownAsync(2000);
+        Services.Log.Write($"scratchpad: put in {(text == null ? "nothing (the page did not answer)" : $"{text.Length} characters")}");
+        if (!settings.ScratchpadEnabled || !ScratchpadStore.Shared.Append(text)) return;
+        Views.ScratchpadWindow.ShowIt();
+    }
+
     /// <summary>Paste with formatting dropped: the same clipboard text, handed over without its HTML.</summary>
     private async Task PasteAsPlainTextAsync()
     {
         try
         {
+            if (!await ClipboardAnswersAsync()) return;
             var view = Clipboard.GetContent();
             if (view == null || !view.Contains(StandardDataFormats.Text)) return;
             var text = await view.GetTextAsync();
@@ -533,6 +720,7 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
             document!.EditorReady = true;
             var options = settings.EditorOptions();
             options["themeCss"] = Services.ThemeFiles.Read(settings.CustomTheme);
+            options["hideDoneLabel"] = Loc.Get("HideDoneRun"); // a run of done items folded: "{0} hidden · Show"
             foreach (var (key, value) in JsonSerializer.SerializeToNode(document.GetLoadPayload(), EditorTransport.JsonOptions)!.AsObject())
                 options[key] = value?.DeepClone();
             return (object?)options;
@@ -585,7 +773,7 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
                 lastCopiedText = data;
                 if (pendingRichCopyId != null) pendingRichCopySource = data;
             }
-            try { Clipboard.SetContent(clipboardBatch); } catch (Exception ex) { Services.Log.Error("set clipboard", ex); }
+            Services.ClipboardWrite.Set(clipboardBatch);
             return (object?)true;
         });
         // The editor's existing copyBlock path produces the exact Markdown source first. The page then asks for it
@@ -652,7 +840,7 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
                             package.SetData(format, stream);
                         }
                     }
-                    Clipboard.SetContent(package);
+                    Services.ClipboardWrite.Set(package);
                 }
                 lastCopiedText = text;
                 pendingClipboardHtml = null;
@@ -670,6 +858,13 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
         t.Handle("OpenNewWindow", async args =>
         {
             var href = args?.GetValue<string>();
+            // A link followed (Ctrl+click, the context menu's Open link - the page's services/linkActions): an address of
+            // the web in the browser, as Typedown's MarkdownEditor.OpenNewWindow; only a file next to the document opened here.
+            if (Uri.TryCreate(href, UriKind.Absolute, out var web) && web.Scheme is "http" or "https" or "mailto")
+            {
+                try { await Launcher.LaunchUriAsync(web); } catch (Exception ex) { Services.Log.Error("open link", ex); }
+                return null;
+            }
             if (!string.IsNullOrEmpty(href) && tabs != null)
             {
                 var path = Path.IsPathRooted(href) ? href : Path.GetFullPath(Path.Combine(document!.BasePath, href));
@@ -787,6 +982,11 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
                     if (DocumentFindResults.SelectedItem != null) DocumentFindResults.ScrollIntoView(DocumentFindResults.SelectedItem);
                 });
                 break;
+            case "FindHold":
+                // After a step to a match, the page kept its block in the window while the rest of a long document was drawn,
+                // and put it back once (Typedown c3374386f): what had moved the page, for the log, as Typedown's.
+                Services.Log.Write($"find hold: the match's block left the window, put back: {args?.ToJsonString()}");
+                break;
             case "LoadDrawn":
                 // Numeric timings only: the report also carries a scroll anchor that can contain document text.
                 Services.Log.Write($"editor first paint: {args?["firstPaintMs"]} ms, {args?["chars"]} chars, progressive={args?["progressive"]}");
@@ -863,6 +1063,13 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
             case "ClipboardImageRequest":
                 DispatcherQueue.TryEnqueue(async () => await InsertClipboardImageAsync());
                 break;
+            case "PasteKeyPressed":
+                // Ctrl+V (or Shift+Insert) in the page, taken by uno-bridge.js before WebKit's own paste, which reads the
+                // clipboard with the page stopped: a program holding the clipboard and never answering held the editor for
+                // half a minute. The host reads it, and gives up on an owner that does not answer (ClipboardAnswersAsync).
+                var plainKey = args?["plain"]?.GetValue<bool>() == true;
+                DispatcherQueue.TryEnqueue(async () => { if (plainKey) await PasteAsPlainTextAsync(); else await PasteClipboardContentAsync(); });
+                break;
             case "ClipboardPasteRequest":
                 // Some WebKit/X11 combinations expose no DataTransferItem entries, and a picture copied in a browser
                 // comes as image/png and text/html with no plain text. Inspecting the native clipboard lets the host
@@ -894,7 +1101,7 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
                 {
                     var package = new DataPackage();
                     package.SetText(copyText);
-                    try { Clipboard.SetContent(package); } catch (Exception ex) { Services.Log.Error("copy to clipboard", ex); }
+                    Services.ClipboardWrite.Set(package);
                 });
                 break;
             case "PasteRequested":
@@ -903,8 +1110,35 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
                 break;
             case "ClipboardTextRequest":
                 // Paste from the page's context menu: WebKit refuses execCommand('paste'), so the host reads the
-                // clipboard and hands the text to the editor's own paste handler.
-                DispatcherQueue.TryEnqueue(async () => await PasteClipboardTextAsync());
+                // clipboard and hands the text to the editor's own paste handler. Paste as plain text: the text alone.
+                var plainPaste = args?["plain"]?.GetValue<bool>() == true;
+                DispatcherQueue.TryEnqueue(async () => { if (plainPaste) await PasteAsPlainTextAsync(); else await PasteClipboardTextAsync(); });
+                break;
+            case "PutInScratchpad":
+                // The page's context menu: Put in scratchpad (the selection taken as Markdown from the page, as Edit's).
+                DispatcherQueue.TryEnqueue(async () => await PutInScratchpadAsync());
+                break;
+            case "OpenImageLocation":
+                // The context menu on a picture: the folder it is in, as Typedown's Open Image Location (the document
+                // unchanged). Only a file on this computer: the page offers it for no web or embedded picture.
+                var imageSrc = args?["src"]?.GetValue<string>();
+                var imageBase = document?.BasePath;
+                DispatcherQueue.TryEnqueue(() =>
+                {
+                    var imageFile = LocalImagePath(imageSrc, imageBase);
+                    if (imageFile == null || !File.Exists(imageFile)) { SetStatus(Loc.Get("LoadImageFail")); return; }
+                    Services.Log.Write("context menu: open image location");
+                    OpenContainingFolder(imageFile);
+                });
+                break;
+            case "SectionMoved":
+                // A heading dragged in the outline (MoveSection): moved, or refused and why.
+                var sectionReply = args?.DeepClone();
+                DispatcherQueue.TryEnqueue(() => OnSectionMoved(sectionReply));
+                break;
+            case "KeyboardContextMenu":
+                // The menu key or Shift+F10 in the page: uno-bridge opens its menu at the caret itself (Typedown's host
+                // opens its own there on this message).
                 break;
             case "ImagePasted":
                 var dataUrl = args?["dataUrl"]?.GetValue<string>();
@@ -933,6 +1167,10 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
                     catch (Exception ex) { Services.Log.Write($"vim {command}: {ex.Message}"); }
                 });
                 break;
+            case "HideDoneLog":
+                // View > Hide Done Items: its folds changing and a scroll to keep the caret's line (services/hideDone.ts).
+                Services.Log.Write($"hide done: {args?["what"]}");
+                break;
             case "PageError":
                 // A script error in the editor page (uno-bridge.js forwards them): one that unmounts the editor leaves the
                 // page blank and deaf to the host, and without this the log only said "the editor is not responding".
@@ -951,13 +1189,19 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
     // ---- images and drops ---------------------------------------------------------------------------------------
 
     /// <summary>Documents are opened as tabs; images are stored next to the document and linked.</summary>
-    /// <summary>Opens a file handed over by another launch of the program (see <see cref="Services.SingleInstance"/>).</summary>
-    public async Task OpenExternalFileAsync(string path)
+    /// <summary>
+    /// Opens files handed over by another launch of the program (see <see cref="Services.SingleInstance"/>), one after
+    /// another (TabsViewModel.OpenFilesAsync). Handed over while this window is still starting, they wait for its own
+    /// documents first (30 s at most): before, they were dropped, the window's tabs not made yet.
+    /// </summary>
+    public async Task OpenExternalFilesAsync(IReadOnlyList<string> paths)
     {
-        if (tabs == null || !File.Exists(path)) return;
+        if (await Task.WhenAny(documentsStaged.Task, Task.Delay(TimeSpan.FromSeconds(30))) != documentsStaged.Task)
+            Services.Log.Write("open handed-over files: the window not ready after 30 s; tried anyway");
+        if (tabs == null) { Services.Log.Write($"open handed-over files: no document model; {paths.Count} file(s) not opened"); return; }
         try
         {
-            await tabs.OpenFileAsync(path);
+            await tabs.OpenFilesAsync(paths.Where(File.Exists));
         }
         catch (Exception ex)
         {
@@ -988,7 +1232,8 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
                 }
                 else if (File.Exists(path))
                 {
-                    await tabs.OpenFileAsync(path);
+                    // Several dropped together: each waits for the one before (TabsViewModel.OpenFilesAsync).
+                    await tabs.OpenFilesAsync(new[] { path });
                 }
             }
             catch (Exception ex)
@@ -1054,6 +1299,7 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
     {
         try
         {
+            if (!await ClipboardAnswersAsync()) return;
             // Linux: the picture through GTK (Uno's X11 clipboard hands out none).
             if (Services.GtkClipboard.IsAvailable && await Services.GtkClipboard.ReadImageAsync() is { } picture)
             {
@@ -1080,6 +1326,7 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
         if (document == null) return;
         try
         {
+            if (!await ClipboardAnswersAsync()) return;
             var view = Clipboard.GetContent();
             if (view == null) return;
             byte[]? bytes = null;
@@ -1323,8 +1570,14 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
     }
 
     /// <summary>Drops every subscription this page holds on the shared settings.</summary>
+    private void OnClipboardWriteGaveUp()
+    {
+        SetStatus(Loc.Get("ClipboardWriteFailed"));
+    }
+
     private void DetachFromSettings()
     {
+        Services.ClipboardWrite.GaveUp -= OnClipboardWriteGaveUp;
         settings.PropertyChanged -= OnSettingChanged;
         foreach (var handler in menuToggleHandlers) settings.PropertyChanged -= handler;
         menuToggleHandlers.Clear();
@@ -1342,8 +1595,10 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
         var file = new MenuBarItem { Title = Loc.Get("File") };
         file.Items.Add(Item("New", async () => await NewTabOrEditAsync(), ShortcutCommand.NewTab));
         file.Items.Add(Item("NewWindow", () => NewWindow(), ShortcutCommand.NewWindow));
+        file.Items.Add(Item("NewFromClipboard", async () => await NewFromClipboardAsync(), ShortcutCommand.NewFromClipboard));
         file.Items.Add(Item("Open", async () => await OpenFileDialogAsync(), ShortcutCommand.Open));
         file.Items.Add(Item("OpenFolder", async () => await OpenFolderDialogAsync(), ShortcutCommand.OpenFolder));
+        file.Items.Add(Item("QuickOpen", async () => await QuickOpenAsync(), ShortcutCommand.QuickOpen));
         recentMenu = new MenuFlyoutSubItem { Text = Loc.Get("Recent") };
         file.Items.Add(recentMenu);
         FillRecent();
@@ -1388,6 +1643,9 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
         edit.Items.Add(Item("CopyAsPlainText", async () => await Post("Copy", new { type = "copyAsPlainText", copyInfo = (object?)null })));
         edit.Items.Add(Item("CopyAsMarkdown", async () => await Post("Copy", new { type = "copyAsMarkdown", copyInfo = (object?)null })));
         edit.Items.Add(Item("CopyAsHtml", async () => await Post("Copy", new { type = "copyAsHtml", copyInfo = (object?)null })));
+        // The selection, as Markdown, at the end of the scratchpad - with it on (Settings > General), as Typedown's editor
+        // menu entry and its key (Ctrl+Alt+J); off, neither is there.
+        if (settings.ScratchpadEnabled) edit.Items.Add(Item("PutInScratchpad", async () => await PutInScratchpadAsync(), ShortcutCommand.PutInScratchpad));
         edit.Items.Add(new MenuFlyoutSeparator());
         edit.Items.Add(Item("Find", () => ShowFind(true), ShortcutCommand.Find));
         edit.Items.Add(Item("FindResultsTitle", async () => { ShowFind(true); await SetDocumentFindOpenAsync(true); }));
@@ -1418,6 +1676,18 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
         paragraph.Items.Add(Item("Quote", async () => await Post("UpdateParagraph", "blockquote")));
         paragraph.Items.Add(Item("QuoteIncrease", async () => await Post("UpdateParagraph", "blockquote-increase")));
         paragraph.Items.Add(Item("QuoteDecrease", async () => await Post("UpdateParagraph", "blockquote-decrease")));
+        // Wraps the paragraph in a <details> block or takes one apart (the page's handleDetailsMenu); there while
+        // foldable <details> blocks are on, as in Typedown (b7f61fff1).
+        var detailsItem = Item("DetailsBlock", async () => await Post("UpdateParagraph", "details"));
+        void ShowDetailsItem() => detailsItem.Visibility = settings.DetailsBlocks ? Visibility.Visible : Visibility.Collapsed;
+        ShowDetailsItem();
+        void OnDetailsBlocksChanged(object? _, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(AppSettings.DetailsBlocks)) DispatcherQueue.TryEnqueue(ShowDetailsItem);
+        }
+        settings.PropertyChanged += OnDetailsBlocksChanged;
+        menuToggleHandlers.Add(OnDetailsBlocksChanged);
+        paragraph.Items.Add(detailsItem);
         paragraph.Items.Add(new MenuFlyoutSeparator());
         paragraph.Items.Add(Item("OrderedList", async () => await Post("UpdateParagraph", "ol-order")));
         paragraph.Items.Add(Item("UnorderedList", async () => await Post("UpdateParagraph", "ul-bullet")));
@@ -1468,10 +1738,19 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
         view.Items.Add(focusItem);
         view.Items.Add(typewriterItem);
         view.Items.Add(Toggle("ReadOnly", () => settings.ReadOnly, v => settings.ReadOnly = v, ShortcutCommand.ReadingMode));
+        // What is struck through whole and the ticked tasks folded away, in reading mode and the visual editor - one
+        // switch for both, as in Typedown (the page's services/hideDone.ts).
+        view.Items.Add(Toggle("HideDone", () => settings.HideDone, v => settings.HideDone = v));
+        // The scratchpad's window, the same for every window and tab - there with it on (Settings > General), with its key.
+        if (settings.ScratchpadEnabled) view.Items.Add(Item("Scratchpad", Views.ScratchpadWindow.Toggle, ShortcutCommand.Scratchpad));
         view.Items.Add(new MenuFlyoutSeparator());
         view.Items.Add(Toggle("SidePane", () => settings.SidePaneOpen, v => settings.SidePaneOpen = v, ShortcutCommand.SidePane));
         view.Items.Add(Toggle("StatusBar", () => settings.StatusBarOpen, v => settings.StatusBarOpen = v));
         view.Items.Add(Item("FullScreen", ToggleFullScreen, ShortcutCommand.FullScreen));
+        view.Items.Add(new MenuFlyoutSeparator());
+        view.Items.Add(Item("ZoomIn", ZoomIn, ShortcutCommand.ZoomIn));
+        view.Items.Add(Item("ZoomOut", ZoomOut, ShortcutCommand.ZoomOut));
+        view.Items.Add(Item("ResetZoom", ResetZoom, ShortcutCommand.ResetZoom));
         view.Items.Add(new MenuFlyoutSeparator());
         view.Items.Add(Item("NextTab", async () => { if (tabs != null) await tabs.SwitchRelativeAsync(1); }, ShortcutCommand.NextTab));
         view.Items.Add(Item("PreviousTab", async () => { if (tabs != null) await tabs.SwitchRelativeAsync(-1); }, ShortcutCommand.PreviousTab));
@@ -1739,7 +2018,7 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
             case ("o", true, true): await OpenFolderDialogAsync(); break;
             case ("n", true, false): await NewTabOrEditAsync(); break;
             case ("w", true, false): await tabs.CloseTabAsync(tabs.ActiveTab); break;
-            case ("p", true, false): await PrintAsync(); break;
+            case ("p", true, false): await QuickOpenAsync(); break;
             case ("f", true, false): ShowFind(true); break;
             case ("f", true, true): OnSearchButtonClick(this, new RoutedEventArgs()); break;
             case ("b", true, true): settings.SidePaneOpen = !settings.SidePaneOpen; break;
@@ -1927,7 +2206,7 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
         {
             Add("Rename", async () => await RenameAsync(item));
             Add("Delete", async () => await DeleteAsync(item));
-            Add("CopyPath", () => { var p = new DataPackage(); p.SetText(item.FullPath); Clipboard.SetContent(p); });
+            Add("CopyPath", () => { var p = new DataPackage(); p.SetText(item.FullPath); Services.ClipboardWrite.Set(p); });
         }
         Add("RevealInFileManager", () => OpenPath(folder));
         Add("Refresh", () => RefreshTree());
@@ -2059,6 +2338,8 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
 
     private async void OnOutlineItemClick(object sender, ItemClickEventArgs e)
     {
+        // Not the button let go at the end of a drag (MainPage.OutlineDrag.cs): that moved a section.
+        if (outlineDragging || outlineDragEnded) return;
         if (e.ClickedItem is OutlineItem item) await Post("ScrollTo", new { slug = item.Slug });
     }
 
@@ -2206,18 +2487,80 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
     {
         if (sender is not MenuFlyout flyout) return;
         contextMenuTab = (flyout.Target as FrameworkElement)?.DataContext as DocumentTab;
-        var path = contextMenuTab?.FilePath;
+        var path = TabPath(contextMenuTab);
+        var all = tabs?.Tabs;
+        var index = contextMenuTab == null || all == null ? -1 : all.IndexOf(contextMenuTab);
         var favorite = path != null && settings.IsFavorite(path);
-        if (flyout.Items.FirstOrDefault() is MenuFlyoutItem item)
+        foreach (var item in flyout.Items.OfType<MenuFlyoutItem>())
         {
-            item.Text = Loc.Get(favorite ? "RemoveFavorite" : "AddFavorite");
-            item.IsEnabled = path != null;
+            switch (item.Tag as string)
+            {
+                case "Close": item.Text = Loc.Get("Close"); item.IsEnabled = index >= 0; break;
+                case "CloseOthers": item.Text = Loc.Get("TabCloseOthers"); item.IsEnabled = index >= 0 && all!.Count > 1; break;
+                case "CloseToTheRight": item.Text = Loc.Get("TabCloseToTheRight"); item.IsEnabled = index >= 0 && index < all!.Count - 1; break;
+                // Why the file's items are off for a document not saved yet (Typedown's menu report M12).
+                case "NotOnDisk": item.Text = Loc.Get("TabNotSavedYet"); item.Visibility = path == null ? Visibility.Visible : Visibility.Collapsed; break;
+                case "Favorite": item.Text = Loc.Get(favorite ? "RemoveFavorite" : "AddFavorite"); item.IsEnabled = path != null; break;
+                case "OpenLocation": item.Text = Loc.Get("RevealInFileManager"); item.IsEnabled = path != null; break;
+                case "CopyPath": item.Text = Loc.Get("CopyPath"); item.IsEnabled = path != null; break;
+                case "ShowInSidePane": item.Text = Loc.Get("TabShowInSidePane"); item.IsEnabled = path != null; break;
+            }
         }
+    }
+
+    // The tab's file: the live document's for the tab shown (saved as just now), the tab's own for another.
+    private string? TabPath(DocumentTab? tab) => tab == null ? null : tab == tabs?.ActiveTab ? document?.FilePath : tab.FilePath;
+
+    // The closes go the way the x's does (TabsViewModel.CloseTabAsync: shown, asked about saving); a cancelled question
+    // stops the rest.
+    private async void OnTabCloseClick(object sender, RoutedEventArgs e)
+    {
+        if (contextMenuTab is { } tab && tabs != null) await tabs.CloseTabAsync(tab);
+    }
+
+    private async void OnTabCloseOthersClick(object sender, RoutedEventArgs e)
+    {
+        if (contextMenuTab is not { } tab || tabs == null) return;
+        var before = tabs.Tabs.Count;
+        var done = await tabs.CloseOthersAsync(tab);
+        Services.Log.Write($"tab menu: close others - {before - tabs.Tabs.Count} of {before - 1} closed{(done ? "" : ", a question cancelled")}");
+    }
+
+    private async void OnTabCloseToTheRightClick(object sender, RoutedEventArgs e)
+    {
+        if (contextMenuTab is not { } tab || tabs == null) return;
+        var before = tabs.Tabs.Count;
+        var done = await tabs.CloseToTheRightAsync(tab);
+        Services.Log.Write($"tab menu: close tabs to the right - {before - tabs.Tabs.Count} closed{(done ? "" : ", a question cancelled")}");
     }
 
     private void OnTabFavoriteClick(object sender, RoutedEventArgs e)
     {
-        if (contextMenuTab?.FilePath is { } path) settings.ToggleFavorite(path);
+        if (TabPath(contextMenuTab) is { } path) settings.ToggleFavorite(path);
+    }
+
+    private void OnTabOpenLocationClick(object sender, RoutedEventArgs e)
+    {
+        if (TabPath(contextMenuTab) is { } path) OpenContainingFolder(path);
+    }
+
+    private void OnTabCopyPathClick(object sender, RoutedEventArgs e)
+    {
+        if (TabPath(contextMenuTab) is not { } path) return;
+        var package = new DataPackage();
+        package.SetText(path);
+        Services.ClipboardWrite.Set(package);
+    }
+
+    // The tab shown first, then its file found in the side pane's tree, as the pane's "show the current file" button does.
+    private async void OnTabShowInSidePaneClick(object sender, RoutedEventArgs e)
+    {
+        if (contextMenuTab is not { } tab || TabPath(tab) == null || tabs == null) return;
+        if (tab != tabs.ActiveTab) await tabs.SwitchToAsync(tab);
+        if (tab != tabs.ActiveTab) return;
+        settings.SidePaneOpen = true;
+        if (SideNav.MenuItems.Count > 0) SideNav.SelectedItem = SideNav.MenuItems[0];
+        OnRevealCurrentFileClick(this, new RoutedEventArgs());
     }
 
     private async void OnAddTabClick(TabView sender, object args)
@@ -2686,12 +3029,20 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
                 case nameof(AppSettings.StatusBarOpen): ApplyStatusBar(); break;
                 case nameof(AppSettings.ReadOnly): ApplyReadOnlyBadge(); UpdateTitle(); break;
                 case nameof(AppSettings.WordCountMethod): lastTocJson = null; break;
+                // Read by the page as it parses: the document shown drawn again under it (one in another tab, as shown).
+                case nameof(AppSettings.DetailsBlocks): _ = document?.RedrawAsync(); break;
                 case nameof(AppSettings.RecentFiles): FillRecent(); if (homeVisible) _ = RefreshHomeAsync(); break;
                 case nameof(AppSettings.RecentFolders): FillRecentFolders(); if (homeVisible) _ = RefreshHomeAsync(); break;
                 case nameof(AppSettings.FavoritePaths): FillFavorites(); RefreshFavoritesPane(); if (homeVisible) _ = RefreshHomeAsync(); break;
                 case nameof(AppSettings.FavoritesExpanded): UpdateFavoritesPane(); break;
-                case nameof(AppSettings.Language): Loc.Apply(settings.Language); ApplyStrings(); BuildMenus(); UpdateTitle(); _ = PostContextMenuStrings(); _ = RefreshHomeAsync(); break;
-                case nameof(AppSettings.Shortcuts): BuildMenus(); _ = PostShortcutMap(); break;
+                case nameof(AppSettings.Language):
+                    Loc.Apply(settings.Language); ApplyStrings(); BuildMenus(); UpdateTitle(); _ = PostContextMenuStrings(); _ = RefreshHomeAsync();
+                    _ = Post("SettingsChanged", new Dictionary<string, object?> { ["hideDoneLabel"] = Loc.Get("HideDoneRun") });
+                    break;
+                case nameof(AppSettings.Shortcuts): BuildMenus(); _ = PostShortcutMap(); ShowZoom(); break;
+                // View > Scratchpad and Put in scratchpad (the menus' and the page's own context menu) come and go with it.
+                case nameof(AppSettings.ScratchpadEnabled): BuildMenus(); _ = PostContextMenuStrings(); break;
+                case nameof(AppSettings.FontSize): ShowZoom(); break;
             }
         });
     }
@@ -2708,6 +3059,8 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
         SearchBox.PlaceholderText = Loc.Get("SearchPlaceholder");
         OpenFolderButton.Content = Loc.Get("OpenFolder");
         ApplyReadOnlyBadge();
+        ShowSaveState();
+        ShowZoom();
     }
 
     /// <summary>
@@ -3006,7 +3359,7 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
         if (result.PublishedUrl == null) panel.Children.Add(new TextBlock { Text = Loc.Get("EditableWarning"), Opacity = 0.7, TextWrapping = TextWrapping.Wrap });
         var dialog = new ContentDialog { Title = Loc.Get("Shared"), Content = panel, PrimaryButtonText = Loc.Get("CopyLink"), SecondaryButtonText = Loc.Get("OpenInBrowser"), CloseButtonText = Loc.Get("Close"), XamlRoot = XamlRoot, RequestedTheme = DialogTheme };
         var choice = await ShowDialogAsync(dialog);
-        if (choice == ContentDialogResult.Primary) { var p = new DataPackage(); p.SetText(result.ShareUrl); Clipboard.SetContent(p); }
+        if (choice == ContentDialogResult.Primary) { var p = new DataPackage(); p.SetText(result.ShareUrl); Services.ClipboardWrite.Set(p); }
         else if (choice == ContentDialogResult.Secondary) await Launcher.LaunchUriAsync(new Uri(result.ShareUrl));
     }
 
@@ -3040,7 +3393,9 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
         if (tabs != null && !await tabs.AskToSaveAllAsync()) return;
         closing = true;
         tabs?.SaveSession(workFolder);
-        await Task.WhenAll(settings.FlushAsync(), SessionMemory.FlushAsync(), CursorMemory.FlushAsync(), HedgeDocShareMemory.FlushAsync());
+        // The last window: the scratchpad closed first, so its place (a setting) is in the settings written now.
+        if (App.Windows.Count <= 1) Views.ScratchpadWindow.CloseForExit();
+        await Task.WhenAll(settings.FlushAsync(), SessionMemory.FlushAsync(), CursorMemory.FlushAsync(), HedgeDocShareMemory.FlushAsync(), ScratchpadStore.Shared.FlushAsync());
         document?.Dispose();
         // Closing the window is enough: the app exits once the last one is gone (except on macOS, see above).
         var last = App.Windows.Count <= 1;
@@ -3049,8 +3404,15 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
         if (quit && last && Services.MacKeepRunning.Active) Application.Current.Exit();
     }
 
-    /// <summary>Opens another window, optionally with a file already loaded.</summary>
-    private void NewWindow(string? file = null) => App.CreateWindow(file);
+    /// <summary>
+    /// Opens another window, optionally with a file already loaded. A file open in a window already (this one too) is
+    /// shown there instead: a window of its own would have come up empty, the file not opened twice.
+    /// </summary>
+    private void NewWindow(string? file = null)
+    {
+        if (file != null && App.ShowWhereOpen(file) != null) return;
+        App.CreateWindow(file);
+    }
 
     private void RegisterForAutomation()
     {
@@ -3124,7 +3486,7 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
         {
             var package = new DataPackage();
             package.SetText(Services.AppInfo.Summary());
-            Clipboard.SetContent(package);
+            Services.ClipboardWrite.Set(package);
             SetStatus(Loc.Get("Copied"));
         }
     }
@@ -3275,6 +3637,20 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
 
     private static void OpenContainingFolder(string path) => OpenPath(Path.GetDirectoryName(path));
 
+    /// <summary>A picture's address in the Markdown as a file on this computer: file:// or a path, relative to the document's folder.</summary>
+    internal static string? LocalImagePath(string? src, string? basePath)
+    {
+        if (string.IsNullOrWhiteSpace(src)) return null;
+        try
+        {
+            if (Uri.TryCreate(src, UriKind.Absolute, out var uri) && !(OperatingSystem.IsWindows() && src.Length > 1 && src[1] == ':'))
+                return uri.IsFile ? uri.LocalPath : null;
+            var path = Uri.UnescapeDataString(src.Split('?', '#')[0]);
+            return Path.GetFullPath(Path.IsPathRooted(path) ? path : Path.Combine(basePath ?? Environment.CurrentDirectory, path));
+        }
+        catch (Exception) { return null; }
+    }
+
     private static void OpenPath(string? path)
     {
         if (path == null) return;
@@ -3363,6 +3739,38 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
         return file?.Path;
     }
 
+    /// <summary>Each document open in this window: its id and file (the one shown as it is now, not as last captured).</summary>
+    private IEnumerable<(string DocumentId, string? Path)> OpenDocuments() =>
+        tabs == null ? Enumerable.Empty<(string, string?)>()
+            : tabs.Tabs.Select(t => t == tabs.ActiveTab && document != null ? (document.DocumentId, document.FilePath) : (t.DocumentId, t.FilePath)).ToList();
+
+    /// <summary>The files of the documents open in this window (none for an untitled one).</summary>
+    public IEnumerable<string?> OpenPaths() => OpenDocuments().Select(d => d.Path);
+
+    /// <summary>
+    /// This window brought to the front with the tab of <paramref name="path"/>, which it has open, shown: an open of
+    /// the file from another window, the folder pane or another launch comes here (App.ShowWhereOpen).
+    /// </summary>
+    public void ShowOpenFile(string path)
+    {
+        window?.Activate();
+        // Asked by another launch, nothing typed in the program: the window manager would leave it behind (X11Window.Activate).
+        if (OperatingSystem.IsLinux())
+        {
+            Services.Log.Write($"open: window 0x{(long)NativeWindow():x} asked to the front");
+            Services.X11Window.Activate(NativeWindow());
+        }
+        if (tabs?.FindByPath(path) is not { } tab || tab == tabs.ActiveTab) return;
+        DispatcherQueue.TryEnqueue(async () =>
+        {
+            if (tabs.Tabs.Contains(tab) && tab != tabs.ActiveTab) await tabs.SwitchToAsync(tab);
+        });
+    }
+
+    // A save as onto a file open in another tab, or in another window of the program, is refused (Services.SaveAsRun).
+    public bool IsOpenElsewhere(string path, string documentId) =>
+        SaveAsRun.HeldByAnother(path, documentId, App.Pages.SelectMany(page => page.OpenDocuments()));
+
     public async Task<DocumentViewModel.AskResult> AskSaveAsync(string fileName)
     {
         var dialog = new ContentDialog
@@ -3383,9 +3791,10 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
         };
     }
 
-    public async Task<bool> ConfirmAsync(string title, string message, string yes, string no)
+    public async Task<bool> ConfirmAsync(string title, string message, string yes, string no, bool noIsDefault = false)
     {
         var dialog = new ContentDialog { Title = title, Content = message, PrimaryButtonText = yes, CloseButtonText = no, XamlRoot = XamlRoot, RequestedTheme = DialogTheme };
+        if (noIsDefault) dialog.DefaultButton = ContentDialogButton.Close;
         return await ShowDialogAsync(dialog) == ContentDialogResult.Primary;
     }
 

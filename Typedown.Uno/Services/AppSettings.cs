@@ -166,6 +166,18 @@ public sealed class AppSettings : INotifyPropertyChanged
     private bool tableAlignColumns = true;
     [EditorOption] public bool TableAlignColumns { get => tableAlignColumns; set => Set(ref tableAlignColumns, value); }
 
+    // View > Hide Done Items: list items and paragraphs struck through whole, and ticked tasks, folded away in reading
+    // mode and the visual editor, each run of them one line that opens it (the page's services/hideDone.ts; Typedown
+    // 054ca812e, f222f6fce). Only what is shown; the text, exports and copies are not touched. Off by default.
+    private bool hideDone;
+    [EditorOption] public bool HideDone { get => hideDone; set => Set(ref hideDone, value); }
+
+    // A <details> block with its <summary> and the Markdown in it shown and edited as one block, opened and closed in
+    // place (Typedown 82d086cc7, its issue #1). Off: as CommonMark has it, an HTML block, the Markdown after it on its
+    // own. On by default, as in Typedown.
+    private bool detailsBlocks = true;
+    [EditorOption] public bool DetailsBlocks { get => detailsBlocks; set => Set(ref detailsBlocks, value); }
+
     private string customCss = "";
     [EditorOption] public string CustomCss { get => customCss; set => Set(ref customCss, value); }
 
@@ -199,10 +211,19 @@ public sealed class AppSettings : INotifyPropertyChanged
     public bool OpenFilesInNewTab { get => openFilesInNewTab; set => Set(ref openFilesInNewTab, value); }
 
     private bool autoReload;
-    /// <summary>Reload a document changed on disk even when it has unsaved changes (no prompt).</summary>
+    /// <summary>
+    /// Settings > General > "Reload a file changed on disk even with unsaved changes" - Typedown's
+    /// ReloadUnsavedWithoutAsking, under this name as settings files have it: with <see cref="AskBeforeReload"/> off, a file
+    /// changed on disk is loaded with no question even over changes of the reader's own, kept as a copy (Backup/Kept) and
+    /// one undo step back. Off by default; with the asking on it does nothing.
+    /// </summary>
     public bool AutoReload { get => autoReload; set => Set(ref autoReload, value); }
 
     private bool askBeforeReload = true;
+    /// <summary>
+    /// A file changed on disk while it has unsaved changes here is asked about (Reload or Keep mine). Off: still asked,
+    /// unless <see cref="AutoReload"/> is on. A document with nothing unsaved is reloaded with nothing asked either way.
+    /// </summary>
     public bool AskBeforeReload { get => askBeforeReload; set => Set(ref askBeforeReload, value); }
 
     private bool statusBarOpen = true;
@@ -339,6 +360,23 @@ public sealed class AppSettings : INotifyPropertyChanged
     private double windowWidth = 1130, windowHeight = 700;
     public double WindowWidth { get => windowWidth; set => Set(ref windowWidth, value); }
     public double WindowHeight { get => windowHeight; set => Set(ref windowHeight, value); }
+
+    // ---- scratchpad (Typedown's, the user's 33) ----
+    private bool scratchpadEnabled;
+    /// <summary>
+    /// Settings > General > Scratchpad: a small window of its own for text kept for a while, the same in every window and
+    /// tab (Views/ScratchpadWindow, its text in scratchpad.json). Off unless chosen: on, View > Scratchpad and its key
+    /// show and hide it, and Put in scratchpad adds the editor's selection to it.
+    /// </summary>
+    public bool ScratchpadEnabled { get => scratchpadEnabled; set => Set(ref scratchpadEnabled, value); }
+
+    private bool scratchpadTopmost = true;
+    /// <summary>The scratchpad over the other windows (its own Keep on top button).</summary>
+    public bool ScratchpadTopmost { get => scratchpadTopmost; set => Set(ref scratchpadTopmost, value); }
+
+    private int[]? scratchpadBounds;
+    /// <summary>Where the scratchpad was and its size, in screen pixels: x, y, width, height (null before it was first shown).</summary>
+    public int[]? ScratchpadBounds { get => scratchpadBounds; set => Set(ref scratchpadBounds, value); }
 
     public void AddRecent(string path)
     {

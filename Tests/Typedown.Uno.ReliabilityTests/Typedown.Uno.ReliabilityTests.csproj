@@ -7,11 +7,24 @@
     <Compile Include="../../Typedown.Uno/Services/SafeFile.cs" Link="Services/SafeFile.cs" />
     <Compile Include="../../Typedown.Uno/Services/SerializedFileWriter.cs" Link="Services/SerializedFileWriter.cs" />
     <Compile Include="../../Typedown.Uno/Services/TextFileFormat.cs" Link="Services/TextFileFormat.cs" />
+    <Compile Include="../../Typedown.Uno/Services/FolderSearchText.cs" Link="Services/FolderSearchText.cs" />
     <Compile Include="../../Typedown.Uno/Services/ThemeDesignerPage.cs" Link="Services/ThemeDesignerPage.cs" />
     <Compile Include="../../Typedown.Uno/Services/AutoBackup.cs" Link="Services/AutoBackup.cs" />
     <Compile Include="../../Typedown.Uno/Services/CursorMemory.cs" Link="Services/CursorMemory.cs" />
     <Compile Include="../../Typedown.Uno/Services/SessionMemory.cs" Link="Services/SessionMemory.cs" />
+    <Compile Include="../../Typedown.Uno/Services/RecentWrites.cs" Link="Services/RecentWrites.cs" />
+    <Compile Include="../../Typedown.Uno/Services/SaveAsRun.cs" Link="Services/SaveAsRun.cs" />
+    <Compile Include="../../Typedown.Uno/Services/PathIdentity.cs" Link="Services/PathIdentity.cs" />
+    <Compile Include="../../Typedown.Uno/Services/OpenElsewhere.cs" Link="Services/OpenElsewhere.cs" />
     <Compile Include="../../Typedown.Uno/Services/CredentialStore.cs" Link="Services/CredentialStore.cs" />
     <Compile Include="../../Typedown.Uno/Services/LocalPageServer.cs" Link="Services/LocalPageServer.cs" />
+    <Compile Include="../../Typedown.Uno/Services/QuickOpen.cs" Link="Services/QuickOpen.cs" />
+    <Compile Include="../../Typedown.Uno/Services/EditorZoom.cs" Link="Services/EditorZoom.cs" />
+    <Compile Include="../../Typedown.Uno/Services/SingleInstance.cs" Link="Services/SingleInstance.cs" />
+    <Compile Include="../../Typedown.Uno/Services/ExitCleanup.cs" Link="Services/ExitCleanup.cs" />
+    <Compile Include="../../Typedown.Uno/Services/ScratchpadStore.cs" Link="Services/ScratchpadStore.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="UTF.Unknown" />
   </ItemGroup>
 </Project>

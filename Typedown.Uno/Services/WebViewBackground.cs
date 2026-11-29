@@ -35,8 +35,9 @@ public static class WebViewBackground
 
     private delegate bool GSourceFunc(IntPtr data);
 
-    // The delegate is called from the GTK main loop, so it has to outlive this call.
-    private static GSourceFunc? pending;
+    // The delegates are called from the GTK main loop, so each has to outlive the call that queued it - until GTK has
+    // called it: one field let a second window's call replace the first's before GTK ran it (as WebViewCaret's).
+    private static readonly HashSet<GSourceFunc> queued = new();
 
     public static void Apply(object? webViewControl, byte r, byte g, byte b)
     {
@@ -50,8 +51,10 @@ public static class WebViewBackground
                 return;
             }
             var colour = new GdkRGBA { Red = r / 255.0, Green = g / 255.0, Blue = b / 255.0, Alpha = 1.0 };
+            GSourceFunc? pending = null;
             pending = _ =>
             {
+                lock (queued) queued.Remove(pending!);
                 try
                 {
                     var rgba = colour;
@@ -67,6 +70,7 @@ public static class WebViewBackground
                 }
                 return false; // once
             };
+            lock (queued) queued.Add(pending);
             g_idle_add(pending, IntPtr.Zero);
         }
         catch (Exception ex)

@@ -117,6 +117,25 @@ public sealed class UnoAutomationDocument : IEditableDocument
     public void EndEdit() => Live.ReleaseEditorReports(apply: IsActive);
 
     /// <summary>Only the document shown is saved in this version; a background tab is focused first.</summary>
-    public Task<bool> SaveAsync(CancellationToken cancellationToken) =>
-        IsActive ? Live.SaveToExistingPathAsync() : Task.FromResult(false);
+    public Task<bool> SaveAsync(CancellationToken cancellationToken)
+    {
+        if (!IsActive) return Task.FromResult(false);
+        if (Live.SaveNeedsEncodingConsent) throw EncodingNotExact(Live.Revision, applied: true);
+        return Live.SaveToExistingPathAsync();
+    }
+
+    /// <summary>
+    /// The API's save of a file that was not read exactly (Typedown's R07): refused with save_failed and reason
+    /// "encoding_not_exact", not a dialog - writing it replaces the bytes shown as U+FFFD, and only the person may
+    /// choose that (File > Save asks them).
+    /// </summary>
+    public static AutomationException EncodingNotExact(long revision, bool applied)
+    {
+        var data = new Dictionary<string, object?> { ["reason"] = "encoding_not_exact", ["revision"] = revision };
+        if (applied) data["applied"] = true;
+        return new AutomationException(AutomationErrorKind.save_failed,
+            (applied ? "The edit was applied but not saved: " : "Not saved: ")
+            + "this file's encoding could not be read exactly, and saving would replace the characters shown as U+FFFD for good. Only the person can choose to save it (File > Save asks them).",
+            data);
+    }
 }

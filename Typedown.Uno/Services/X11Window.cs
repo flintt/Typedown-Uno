@@ -29,6 +29,27 @@ public static class X11Window
         IntPtr requestedType, out IntPtr actualType, out int actualFormat, out IntPtr items, out IntPtr bytesAfter, out IntPtr data);
     [DllImport(LibX11)] private static extern int XFlush(IntPtr display);
     [DllImport(LibX11)] private static extern int XGetInputFocus(IntPtr display, out IntPtr focus, out int revertTo);
+    [DllImport(LibX11)] private static extern int XSendEvent(IntPtr display, IntPtr window, bool propagate, IntPtr eventMask, ref ClientMessage message);
+    [DllImport(LibX11)] private static extern int XSelectInput(IntPtr display, IntPtr window, IntPtr eventMask);
+    [DllImport(LibX11)] private static extern int XSync(IntPtr display, bool discard);
+    [DllImport(LibX11)] private static extern bool XCheckTypedWindowEvent(IntPtr display, IntPtr window, int eventType, IntPtr xevent);
+    [DllImport(LibX11)] private static extern bool XTranslateCoordinates(IntPtr display, IntPtr source, IntPtr destination, int x, int y, out int destX, out int destY, out IntPtr child);
+    [DllImport(LibX11)] private static extern int XGetGeometry(IntPtr display, IntPtr drawable, out IntPtr root, out int x, out int y, out uint width, out uint height, out uint border, out uint depth);
+    [DllImport(LibX11)] private static extern int XMoveResizeWindow(IntPtr display, IntPtr window, int x, int y, uint width, uint height);
+
+    // An XClientMessageEvent, padded to the size of an XEvent (24 longs), which XSendEvent reads whole.
+    [StructLayout(LayoutKind.Sequential, Size = 192)]
+    private struct ClientMessage
+    {
+        public int Type;
+        public IntPtr Serial;
+        public int SendEvent;
+        public IntPtr Display;
+        public IntPtr Window;
+        public IntPtr MessageType;
+        public int Format;
+        public IntPtr Data0, Data1, Data2, Data3, Data4;
+    }
 
     private static IntPtr display;
 
@@ -37,6 +58,151 @@ public static class X11Window
         if (!OperatingSystem.IsLinux()) return false;
         if (display == IntPtr.Zero) display = XOpenDisplay(IntPtr.Zero);
         return display != IntPtr.Zero;
+    }
+
+    /// <summary>
+    /// Asks the window manager to bring <paramref name="window"/> to the front and give it the keyboard
+    /// (<c>_NET_ACTIVE_WINDOW</c>, as a pager asks it). Uno's Window.Activate is not enough when nothing was clicked
+    /// or typed in the program just before - a file handed over by another launch: the window manager's focus
+    /// stealing prevention leaves the window behind. Typedown on Windows does the same with SetForegroundWindow.
+    /// The request carries the X server's time: with none (CurrentTime) xfwm4 used the time of the last event it had
+    /// seen, older than the last focus change, and the X server ignored the focus it then set (2 runs in 3).
+    /// </summary>
+    public static void Activate(IntPtr window)
+    {
+        if (!EnsureDisplay() || window == IntPtr.Zero) return;
+        try
+        {
+            var root = XRootWindow(display, XDefaultScreen(display));
+            var message = new ClientMessage
+            {
+                Type = 33, // ClientMessage
+                SendEvent = 1,
+                Display = display,
+                Window = window,
+                MessageType = XInternAtom(display, "_NET_ACTIVE_WINDOW", false),
+                Format = 32,
+                Data0 = (IntPtr)2, // the request comes from a pager: honoured whatever the time of the last input
+                Data1 = ServerTime(window),
+            };
+            // SubstructureRedirectMask | SubstructureNotifyMask: the window manager listens on the root for these.
+            XSendEvent(display, root, false, (IntPtr)((1 << 20) | (1 << 19)), ref message);
+            XFlush(display);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("activate window", ex);
+        }
+    }
+
+    /// <summary>
+    /// Asks the window manager to keep <paramref name="window"/> over the other windows, or no longer
+    /// (<c>_NET_WM_STATE_ABOVE</c>; Typedown's scratchpad has OverlappedPresenter.IsAlwaysOnTop for its pin).
+    /// </summary>
+    public static void SetAbove(IntPtr window, bool above)
+    {
+        if (!EnsureDisplay() || window == IntPtr.Zero) return;
+        try
+        {
+            var root = XRootWindow(display, XDefaultScreen(display));
+            var message = new ClientMessage
+            {
+                Type = 33, // ClientMessage
+                SendEvent = 1,
+                Display = display,
+                Window = window,
+                MessageType = XInternAtom(display, "_NET_WM_STATE", false),
+                Format = 32,
+                Data0 = (IntPtr)(above ? 1 : 0), // _NET_WM_STATE_ADD or _NET_WM_STATE_REMOVE
+                Data1 = XInternAtom(display, "_NET_WM_STATE_ABOVE", false),
+                Data2 = IntPtr.Zero,
+                Data3 = (IntPtr)1, // asked by an application
+            };
+            XSendEvent(display, root, false, (IntPtr)((1 << 20) | (1 << 19)), ref message);
+            XFlush(display);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("keep window on top", ex);
+        }
+    }
+
+    /// <summary>
+    /// Where <paramref name="window"/> is on the screen - its window manager's frame's top left (the frame's sizes from
+    /// <c>_NET_FRAME_EXTENTS</c>) - and the size of the window itself; null when it cannot be read. What
+    /// <see cref="MoveResize"/> takes, so a place saved and put back does not creep by the frame's size each time.
+    /// </summary>
+    public static (int X, int Y, int Width, int Height)? Bounds(IntPtr window)
+    {
+        if (!EnsureDisplay() || window == IntPtr.Zero) return null;
+        try
+        {
+            var root = XRootWindow(display, XDefaultScreen(display));
+            if (!XTranslateCoordinates(display, window, root, 0, 0, out var x, out var y, out _)) return null;
+            if (XGetGeometry(display, window, out _, out _, out _, out var width, out var height, out _, out _) == 0) return null;
+            int left = 0, top = 0;
+            if (XGetWindowProperty(display, window, XInternAtom(display, "_NET_FRAME_EXTENTS", false), IntPtr.Zero, (IntPtr)4, false, IntPtr.Zero,
+                    out _, out _, out var items, out _, out var data) == 0 && data != IntPtr.Zero)
+            {
+                // left, right, top, bottom, as longs
+                if ((long)items >= 4) { left = (int)Marshal.ReadIntPtr(data, 0); top = (int)Marshal.ReadIntPtr(data, 2 * IntPtr.Size); }
+                XFree(data);
+            }
+            return (x - left, y - top, (int)width, (int)height);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("window bounds", ex);
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Puts <paramref name="window"/> with its frame's top left at (x, y) and the window at the size given (a window
+    /// manager honours the request as for any window of the default gravity, the frame drawn round it).
+    /// </summary>
+    public static void MoveResize(IntPtr window, int x, int y, int width, int height)
+    {
+        if (!EnsureDisplay() || window == IntPtr.Zero || width <= 0 || height <= 0) return;
+        try
+        {
+            XMoveResizeWindow(display, window, x, y, (uint)width, (uint)height);
+            XFlush(display);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("move window", ex);
+        }
+    }
+
+    /// <summary>
+    /// The X server's time now, as GTK finds it: an empty append to a property of the window, and the time of the
+    /// change the server reports back. Zero (CurrentTime) when it does not come. On this connection only: Uno's own
+    /// event mask for the window is not touched.
+    /// </summary>
+    private static IntPtr ServerTime(IntPtr window)
+    {
+        const int PropertyNotify = 28;
+        var propertyChangeMask = (IntPtr)(1 << 22);
+        var xevent = Marshal.AllocHGlobal(192);
+        try
+        {
+            XSelectInput(display, window, propertyChangeMask);
+            XChangeProperty(display, window, XInternAtom(display, "_TYPEDOWN_TIME", false), XInternAtom(display, "STRING", false), 8,
+                /* PropModeAppend */ 2, Array.Empty<byte>(), 0);
+            XSync(display, false);
+            var time = IntPtr.Zero;
+            // XPropertyEvent: type, serial, send_event, display, window, atom, then the time (48 bytes in on 64-bit).
+            if (XCheckTypedWindowEvent(display, window, PropertyNotify, xevent)) time = Marshal.ReadIntPtr(xevent, 6 * IntPtr.Size);
+            XSelectInput(display, window, IntPtr.Zero);
+            XSync(display, false);
+            while (XCheckTypedWindowEvent(display, window, PropertyNotify, xevent)) { } // none left queued here
+            return time;
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(xevent);
+        }
     }
 
     /// <summary>The window the window manager says is active (<c>_NET_ACTIVE_WINDOW</c>), or zero.</summary>

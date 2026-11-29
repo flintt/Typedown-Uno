@@ -240,6 +240,7 @@ public sealed class UnoAutomationHost : IAutomationHost, IViewHost
             if (!(await doc.WaitForLoadAsync(UnoAutomationDocument.ReloadTimeoutMs) && await doc.FlushContentAsync(UnoAutomationDocument.FlushTimeoutMs))) throw SyncTimeout();
             if (baseRevision != null && baseRevision != doc.Revision)
                 throw new AutomationException(AutomationErrorKind.revision_conflict, "The document changed since baseRevision.", new Dictionary<string, object?> { ["revision"] = doc.Revision });
+            if (doc.SaveNeedsEncodingConsent) throw UnoAutomationDocument.EncodingNotExact(doc.Revision, applied: false);
             if (!await doc.SaveToExistingPathAsync())
                 throw new AutomationException(AutomationErrorKind.save_failed, "Saving failed; the document stays unsaved.", new Dictionary<string, object?> { ["revision"] = doc.Revision });
             return (Info(w, window.WindowId, tab), DocumentText.ContentHash(doc.Markdown));
@@ -263,6 +264,7 @@ public sealed class UnoAutomationHost : IAutomationHost, IViewHost
             if (save)
             {
                 if (doc.FilePath == null) throw new AutomationException(AutomationErrorKind.path_required, "The document has no file yet.");
+                if (doc.SaveNeedsEncodingConsent) throw UnoAutomationDocument.EncodingNotExact(doc.Revision, applied: true);
                 if (!await doc.SaveToExistingPathAsync())
                     throw new AutomationException(AutomationErrorKind.save_failed, "Undone, but saving failed.", new Dictionary<string, object?> { ["applied"] = true, ["revision"] = doc.Revision });
                 saved = true;

@@ -30,7 +30,9 @@ public static class SingleInstance
         {
             using var client = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
             client.Connect(new UnixDomainSocketEndPoint(SocketPath));
-            client.Send(Encoding.UTF8.GetBytes(string.Join("\n", files)));
+            var bytes = Encoding.UTF8.GetBytes(string.Join("\n", files));
+            for (var sent = 0; sent < bytes.Length;) sent += client.Send(bytes, sent, bytes.Length - sent, SocketFlags.None);
+            client.Shutdown(SocketShutdown.Send); // the end of the list, for the instance reading it
             Log.Write($"handed {files.Count} file(s) to the running instance");
             return true;
         }
@@ -66,9 +68,14 @@ public static class SingleInstance
             try
             {
                 using var client = listener.Accept();
+                // Read until the other launch closes its end (it does once all is sent): a single Receive may return only
+                // the first part of a long list, the rest of its files lost and the last one cut short. 5 s at most.
+                client.ReceiveTimeout = 5000;
+                using var message = new MemoryStream();
                 var buffer = new byte[64 * 1024];
-                var read = client.Receive(buffer);
-                var text = Encoding.UTF8.GetString(buffer, 0, read);
+                int read;
+                while (message.Length < 4 * 1024 * 1024 && (read = client.Receive(buffer)) > 0) message.Write(buffer, 0, read);
+                var text = Encoding.UTF8.GetString(message.ToArray());
                 FilesRequested?.Invoke(text.Split('\n', StringSplitOptions.RemoveEmptyEntries));
             }
             catch (Exception ex)

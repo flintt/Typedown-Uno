@@ -15,6 +15,7 @@ open-source components. Their own license terms continue to apply; exact depende
 | PrismJS | MIT License |
 | Vega, Vega-Lite and Vega-Embed | BSD 3-Clause License |
 | flowchart.js and js-sequence-diagrams | MIT License |
+| UTF.Unknown 2.8.0 (charset detector, a port of Mozilla's) | Mozilla Public License 1.1 |
 
 Self-contained packages also include the .NET runtime and its accompanying Microsoft license notices. Linux
 packages use system-provided GTK and WebKitGTK libraries under their respective licenses.

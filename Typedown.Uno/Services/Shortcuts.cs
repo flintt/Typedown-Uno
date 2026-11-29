@@ -6,9 +6,9 @@ namespace Typedown.Uno.Services;
 /// <summary>A shell command that can be bound to a key.</summary>
 public enum ShortcutCommand
 {
-    NewTab, NewWindow, Open, OpenFolder, Save, SaveAs, ExportHtml, ExportPdf, Print, ShareHedgeDoc, UploadLocalImages, Settings, CloseTab, Exit,
-    Undo, Redo, Find, FindNext, FindPrevious, Replace, SearchInFolder, SelectAll,
-    NextTab, PreviousTab, SidePane, ReadingMode, SourceCode, InsertImage, FullScreen,
+    NewTab, NewWindow, NewFromClipboard, Open, OpenFolder, QuickOpen, Save, SaveAs, ExportHtml, ExportPdf, Print, ShareHedgeDoc, UploadLocalImages, Settings, CloseTab, Exit,
+    Undo, Redo, Find, FindNext, FindPrevious, Replace, SearchInFolder, SelectAll, PutInScratchpad,
+    NextTab, PreviousTab, SidePane, ReadingMode, SourceCode, InsertImage, FullScreen, ZoomIn, ZoomOut, ResetZoom, Scratchpad,
 }
 
 /// <summary>A key binding: modifiers plus one key, stored and displayed as "Ctrl+Shift+S".</summary>
@@ -64,6 +64,8 @@ public sealed record Shortcut(bool Ctrl, bool Shift, bool Alt, string Key)
         {
             "," => (VirtualKey)188,
             "/" => (VirtualKey)191,
+            "=" => (VirtualKey)187,
+            "-" => (VirtualKey)189,
             "tab" => VirtualKey.Tab,
             "escape" => VirtualKey.Escape,
             "f3" => VirtualKey.F3,
@@ -89,13 +91,17 @@ public sealed class ShortcutMap
     {
         [ShortcutCommand.NewTab] = Shortcut.Parse("Ctrl+N"),
         [ShortcutCommand.NewWindow] = Shortcut.Parse("Ctrl+Shift+N"),
+        // As Typedown's: free in the app and the editor page; not Ctrl+Alt+N (Ctrl+Alt is AltGr on Polish keyboards and others).
+        [ShortcutCommand.NewFromClipboard] = Shortcut.Parse("Alt+Shift+N"),
         [ShortcutCommand.Open] = Shortcut.Parse("Ctrl+O"),
         [ShortcutCommand.OpenFolder] = Shortcut.Parse("Ctrl+Shift+O"),
+        // Ctrl+P: quick open, as in Typedown (and VS Code, Sublime); printing is Alt+Shift+P there and here.
+        [ShortcutCommand.QuickOpen] = Shortcut.Parse("Ctrl+P"),
         [ShortcutCommand.Save] = Shortcut.Parse("Ctrl+S"),
         [ShortcutCommand.SaveAs] = Shortcut.Parse("Ctrl+Shift+S"),
         [ShortcutCommand.ExportHtml] = Shortcut.None,
         [ShortcutCommand.ExportPdf] = Shortcut.None,
-        [ShortcutCommand.Print] = Shortcut.Parse("Ctrl+P"),
+        [ShortcutCommand.Print] = Shortcut.Parse("Alt+Shift+P"),
         [ShortcutCommand.ShareHedgeDoc] = Shortcut.None,
         [ShortcutCommand.UploadLocalImages] = Shortcut.None,
         [ShortcutCommand.Settings] = Shortcut.Parse("Ctrl+,"),
@@ -116,6 +122,15 @@ public sealed class ShortcutMap
         [ShortcutCommand.SourceCode] = Shortcut.Parse("Ctrl+/"),
         [ShortcutCommand.InsertImage] = Shortcut.None,
         [ShortcutCommand.FullScreen] = Shortcut.Parse("F11"),
+        // The editor's zoom (its font size, Services.EditorZoom). Typedown's are Ctrl+Shift+= and the like, its Ctrl+= and
+        // Ctrl+- raising and lowering the heading level; here those keys are free, and a browser's zoom keys.
+        [ShortcutCommand.ZoomIn] = Shortcut.Parse("Ctrl+="),
+        [ShortcutCommand.ZoomOut] = Shortcut.Parse("Ctrl+-"),
+        [ShortcutCommand.ResetZoom] = Shortcut.Parse("Ctrl+0"),
+        // As Typedown's: free in the app and the editor page. They do something only with the scratchpad on (Settings >
+        // General): off, their menu entries are not there.
+        [ShortcutCommand.Scratchpad] = Shortcut.Parse("Ctrl+Shift+J"),
+        [ShortcutCommand.PutInScratchpad] = Shortcut.Parse("Ctrl+Alt+J"),
     };
 
     /// <summary>Overrides only; the defaults stay implicit so a later default change reaches existing users.</summary>

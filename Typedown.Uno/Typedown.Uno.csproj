@@ -40,6 +40,7 @@
 
   <ItemGroup>
     <PackageReference Include="Newtonsoft.Json" />
+    <PackageReference Include="UTF.Unknown" />
     <!-- settings.describe reads the external settings from here (synced with Tools/sync-automation.sh). -->
     <EmbeddedResource Include="../docs/automation-fixtures/settings-map.json" LogicalName="settings-map.json" />
   </ItemGroup>

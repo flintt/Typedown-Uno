@@ -46,6 +46,23 @@ public partial class App : Application
 
     public static IReadOnlyList<Window> Windows => windows;
 
+    /// <summary>The page of each open window.</summary>
+    public static IEnumerable<MainPage> Pages => windows.Select(w => (w.Content as Frame)?.Content).OfType<MainPage>();
+
+    /// <summary>
+    /// The window that has <paramref name="path"/> open, other than <paramref name="here"/>'s (any, when null), brought
+    /// to the front with the file's tab shown; null when no such window has it. Every way of opening a file asks this
+    /// first, so a file is never open in two windows (Services.OpenElsewhere; Typedown's OpenNewWindow and LoadFileNow).
+    /// </summary>
+    public static Window? ShowWhereOpen(string path, MainPage? here = null)
+    {
+        var page = Services.OpenElsewhere.Holder(path, here, Pages.Select(p => (p, p.OpenPaths())).ToList());
+        if (page == null) return null;
+        Services.Log.Write($"open: {System.IO.Path.GetFileName(path)} is open in another window; that window shown, nothing opened here");
+        page.ShowOpenFile(path);
+        return WindowFor(page.XamlRoot);
+    }
+
     /// <summary>Looks up the window a page belongs to (a page only knows its XamlRoot).</summary>
     public static Window? WindowFor(XamlRoot? root) =>
         root == null ? null : windows.FirstOrDefault(w => ReferenceEquals(w.Content?.XamlRoot, root));
@@ -65,6 +82,8 @@ public partial class App : Application
         window.Closed += (_, _) =>
         {
             windows.Remove(window);
+            // The last window: the scratchpad goes with it, its text written (Typedown's OnLastMainWindowClosed).
+            if (windows.Count == 0) Views.ScratchpadWindow.CloseForExit();
             if (windows.Count == 0 && !Services.MacKeepRunning.Active) Current.Exit();
         };
         window.SetWindowIcon();
@@ -103,7 +122,8 @@ public partial class App : Application
     /// Another launch handed us its arguments. With "open files in a tab" the file joins the window that is
     /// already open, which is the whole point of the setting; without it, it gets a window of its own. A launch
     /// with no file at all just brings the existing window forward. On macOS the program may be running with no
-    /// window at all (Services.MacKeepRunning); then the files get a new one, as at a fresh start.
+    /// window at all (Services.MacKeepRunning); then the files get a new one, as at a fresh start. A file open in a
+    /// window already is shown there, that window brought to the front (<see cref="ShowWhereOpen"/>).
     /// </summary>
     private static void OnFilesFromAnotherLaunch(IReadOnlyList<string> files)
     {
@@ -116,14 +136,28 @@ public partial class App : Application
                 return;
             }
             var page = (window.Content as Frame)?.Content as MainPage;
+            var front = window;
+            var here = new List<string>();
             foreach (var file in files)
             {
+                // Open in a window already (this one or another): that window comes to the front with its tab, and
+                // nothing opens a second time - a window of its own for the file gave it two documents.
+                if (ShowWhereOpen(file) is { } holder)
+                {
+                    front = holder;
+                    continue;
+                }
+                front = window;
                 if (page != null && Services.AppSettings.Current.OpenFilesInNewTab)
-                    await page.OpenExternalFileAsync(file);
+                    here.Add(file);
                 else
                     CreateWindow(file);
             }
-            window.Activate();
+            // This window's files together, one after another, each waiting for the one before and for the window's own
+            // startup (MainPage.OpenExternalFilesAsync): one at a time from here, a file handed over while the one before
+            // it was still being read in, or the window still starting, was refused or dropped (launch-files-check).
+            if (here.Count > 0) await page!.OpenExternalFilesAsync(here);
+            front.Activate();
         });
     }
 

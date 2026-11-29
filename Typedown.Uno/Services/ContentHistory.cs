@@ -99,6 +99,26 @@ public sealed class ContentHistory
         ContentChange(content);
     }
 
+    /// <summary>
+    /// Records <paramref name="content"/> as a step of its own after what is there now (pending typing committed
+    /// first): a text put in from outside - a file's older version taken - with the text before it one undo away.
+    /// </summary>
+    public void Push(string content, JsonNode? cursor)
+    {
+        cursor ??= new JsonObject
+        {
+            ["anchor"] = new JsonObject { ["line"] = 0, ["ch"] = 0 },
+            ["focus"] = new JsonObject { ["line"] = 0, ["ch"] = 0 },
+        };
+        if (pending.Text != null)
+        {
+            pending.Cursor ??= cursor.DeepClone();
+            CommitPending();
+        }
+        pending = new HistoryEntry { Text = content, Cursor = cursor.DeepClone() };
+        CommitPending();
+    }
+
     public void CommitPending()
     {
         if (!IsPending) return;

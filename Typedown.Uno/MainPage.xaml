@@ -5,8 +5,19 @@
       xmlns:vm="using:Typedown.Uno.ViewModels"
       Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
   <Page.Resources>
+    <!-- A tab's right-click menu, as Typedown's DocumentTabBar: closing it or others, then its file (none for an untitled
+         document, which says why) and the favourites. The items are told apart by Tag and named as it opens
+         (OnTabContextFlyoutOpening). -->
     <MenuFlyout x:Key="TabContextFlyout" Opening="OnTabContextFlyoutOpening">
-      <MenuFlyoutItem x:Name="TabFavoriteMenuItem" Click="OnTabFavoriteClick"/>
+      <MenuFlyoutItem Tag="Close" Click="OnTabCloseClick"/>
+      <MenuFlyoutItem Tag="CloseOthers" Click="OnTabCloseOthersClick"/>
+      <MenuFlyoutItem Tag="CloseToTheRight" Click="OnTabCloseToTheRightClick"/>
+      <MenuFlyoutSeparator/>
+      <MenuFlyoutItem Tag="NotOnDisk" IsEnabled="False"/>
+      <MenuFlyoutItem Tag="Favorite" Click="OnTabFavoriteClick"/>
+      <MenuFlyoutItem Tag="OpenLocation" Click="OnTabOpenLocationClick"/>
+      <MenuFlyoutItem Tag="CopyPath" Click="OnTabCopyPathClick"/>
+      <MenuFlyoutItem Tag="ShowInSidePane" Click="OnTabShowInSidePaneClick"/>
     </MenuFlyout>
     <DataTemplate x:Key="FolderItemTemplate" x:DataType="vm:FolderItem">
       <TreeViewItem ItemsSource="{x:Bind Children}" IsExpanded="{x:Bind IsExpanded, Mode=TwoWay}">
@@ -127,6 +138,12 @@
               <TreeView x:Name="FileTree" ItemTemplate="{StaticResource FolderItemTemplate}" SelectionMode="Single" CanDragItems="False" CanReorderItems="False"
                         ItemInvoked="OnFileTreeItemInvoked" DoubleTapped="OnFileTreeDoubleTapped" RightTapped="OnFileTreeRightTapped"/>
               <ListView x:Name="OutlineList" ItemTemplate="{StaticResource OutlineItemTemplate}" IsItemClickEnabled="True" ItemClick="OnOutlineItemClick" SelectionMode="Single" Visibility="Collapsed" Padding="8,0"/>
+              <!-- Where a heading dragged in the outline would go (MainPage.OutlineDrag.cs): a line between rows, a box on the
+                   row it would go into. Over the list, in its coordinates; takes no input. -->
+              <Canvas x:Name="OutlineDropCanvas" IsHitTestVisible="False" Visibility="Collapsed">
+                <Rectangle x:Name="OutlineDropLine" Height="2" Fill="{ThemeResource AccentFillColorDefaultBrush}" Visibility="Collapsed"/>
+                <Border x:Name="OutlineDropInto" BorderThickness="2" CornerRadius="4" BorderBrush="{ThemeResource AccentFillColorDefaultBrush}" Visibility="Collapsed"/>
+              </Canvas>
             </Grid>
             <StackPanel Grid.Row="2" Padding="8" Spacing="4">
               <TextBlock x:Name="SidePaneStatus" FontSize="12" Opacity="0.7" TextWrapping="Wrap"/>
@@ -223,6 +240,17 @@
       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12">
         <!-- Reading mode ignores every keystroke; say so where it can be seen, and let the label switch it off. -->
         <Button x:Name="ReadOnlyBadge" Visibility="Collapsed" Padding="8,1" FontSize="12" Click="OnLeaveReadOnlyClick"/>
+        <!-- The encoding and line ending the file was read in and is saved back in: "GB18030 · CRLF". -->
+        <TextBlock x:Name="FileFormatText" FontSize="12" Opacity="0.7" VerticalAlignment="Center"/>
+        <!-- Saved or not, and when the file was last saved (its time on disk; the whole date in the tip): "Saved · 14:32",
+             as Typedown's save state. -->
+        <TextBlock x:Name="SaveStateText" FontSize="12" Opacity="0.7" VerticalAlignment="Center"/>
+        <!-- The editor's zoom: smaller, the percent (a click: back to 100%), larger - as View > Zoom. -->
+        <StackPanel x:Name="ZoomItems" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+          <Button x:Name="ZoomOutButton" Padding="6,0" MinHeight="0" FontSize="12" Content="−" Background="Transparent" BorderThickness="0" Click="OnZoomOutClick"/>
+          <Button x:Name="ZoomResetButton" Padding="4,0" MinHeight="0" FontSize="12" Background="Transparent" BorderThickness="0" Click="OnZoomResetClick"/>
+          <Button x:Name="ZoomInButton" Padding="6,0" MinHeight="0" FontSize="12" Content="+" Background="Transparent" BorderThickness="0" Click="OnZoomInClick"/>
+        </StackPanel>
         <TextBlock x:Name="WordCountText" FontSize="12" Opacity="0.7" VerticalAlignment="Center"/>
       </StackPanel>
     </Grid>

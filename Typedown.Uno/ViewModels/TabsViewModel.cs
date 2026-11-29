@@ -12,6 +12,9 @@ public sealed class TabsViewModel : INotifyPropertyChanged
     private readonly AppSettings settings;
     private bool switching;
     private bool transitionPending;
+    /// <summary>The file <see cref="OpenFileAsync"/> is reading in now, and whether an open of it as no preview came meanwhile.</summary>
+    private string? loadingPath;
+    private bool keepLoading;
     public bool RestoringSession { get; private set; }
 
     public ObservableCollection<DocumentTab> Tabs { get; } = new();
@@ -48,35 +51,99 @@ public sealed class TabsViewModel : INotifyPropertyChanged
         return Tabs.FirstOrDefault(t => PathIdentity.Same(t.FilePath, path));
     }
 
-    /// <summary>Opens a file: an already open one becomes active; otherwise it gets a tab (reusing a blank or preview tab).</summary>
+    /// <summary>
+    /// The file is open in another window of the program, which was brought to the front with its tab: nothing opens
+    /// here (<see cref="Services.OpenElsewhere"/>). Set by the page.
+    /// </summary>
+    public Func<string, bool>? ShownElsewhere { get; set; }
+
+    /// <summary>
+    /// Opens a file: an already open one becomes active; one open in another window is shown there, false here;
+    /// otherwise it gets a tab (reusing a blank or preview tab). Refused (false) while a tab change, another file's load or
+    /// the session's restore is under way; <see cref="OpenFilesAsync"/> waits for it instead.
+    /// </summary>
     public async Task<bool> OpenFileAsync(string path, bool preview = false)
     {
+        // A double click on a file whose single click's preview is still being read: that tab is kept, not a preview.
+        if (transitionPending && !preview && loadingPath != null && PathIdentity.Same(loadingPath, path))
+        {
+            keepLoading = true;
+            return true;
+        }
         if (RestoringSession || transitionPending) return false;
+        if (FindByPath(path) == null && ShownElsewhere?.Invoke(path) == true) return false;
         if (FindByPath(path) is { } existing)
         {
             await SwitchToAsync(existing);
             if (!preview) existing.IsPreview = false;
             return existing == ActiveTab;
         }
-        // "Open files in a new tab" off: an open replaces the current document whenever it has nothing to lose.
-        var reuse = document.IsBlank || (preview && document.Saved && ActiveTab.IsPreview) || (!settings.OpenFilesInNewTab && document.Saved);
-        DocumentTab? started = null;
-        if (!reuse) started = BeginNewTab();
-        var ok = await document.LoadAsync(path);
-        if (!ok && started != null) AbortNewTab(started);
-        if (ok)
+        // The load is a tab change too. The tab strip, given a new tab, can select another of its own accord while the file
+        // is read in (shown for a second tab, its selection catches up a moment later), and taken as a click that switched
+        // tabs half way through the load: the document being read captured into the tab switched from, the next file
+        // refused - a.md b.md c.md d.md on the command line gave the tabs a.md c.md b.md (launch-files-check). Now such a
+        // selection is turned back, as one during any tab change is (SwitchToAsync).
+        transitionPending = true;
+        loadingPath = path;
+        keepLoading = false;
+        try
         {
-            // A file read into a reused blank or preview tab is another document than the one it replaced.
-            if (reuse)
+            // "Open files in a new tab" off: an open replaces the current document whenever it has nothing to lose.
+            var reuse = document.IsBlank || (preview && document.Saved && ActiveTab.IsPreview) || (!settings.OpenFilesInNewTab && document.Saved);
+            DocumentTab? started = null;
+            if (!reuse) started = BeginNewTab();
+            var ok = await document.LoadAsync(path);
+            if (!ok && started != null) AbortNewTab(started);
+            if (ok)
             {
-                var id = Guid.NewGuid().ToString("N");
-                document.BecomeNewDocument(id);
-                ActiveTab.DocumentId = id;
+                // A file read into a reused blank or preview tab is another document than the one it replaced.
+                if (reuse)
+                {
+                    var id = Guid.NewGuid().ToString("N");
+                    document.BecomeNewDocument(id);
+                    ActiveTab.DocumentId = id;
+                }
+                ActiveTab.IsPreview = preview && !keepLoading;
+                settings.AddRecent(document.FilePath!);
             }
-            ActiveTab.IsPreview = preview;
-            settings.AddRecent(document.FilePath!);
+            return ok;
         }
-        return ok;
+        finally
+        {
+            transitionPending = false;
+            loadingPath = null;
+            OnPropertyChanged(nameof(ActiveTab)); // the strip's selection back on the tab shown, whatever it did meanwhile
+        }
+    }
+
+    /// <summary>
+    /// Several files opened one after another - the command line's at a start, another launch's handed over: each waits for
+    /// a tab change, load or restore still under way (<see cref="SettledAsync"/>), which <see cref="OpenFileAsync"/>
+    /// refuses, rather than being dropped. A file still not opened is said in the log. The number opened.
+    /// </summary>
+    public async Task<int> OpenFilesAsync(IEnumerable<string> paths)
+    {
+        var opened = 0;
+        foreach (var path in paths)
+        {
+            if (!await SettledAsync(TimeSpan.FromSeconds(15)))
+                Log.Write($"open: {Path.GetFileName(path)} waited 15 s for a tab change under way; tried anyway");
+            if (await OpenFileAsync(path)) opened++;
+            else Log.Write($"open: {Path.GetFileName(path)} not opened here{(transitionPending || RestoringSession ? " (a tab change under way)" : "")}");
+        }
+        return opened;
+    }
+
+    /// <summary>True once no tab change, load or restore is under way (looked at every 20 ms); false after <paramref name="limit"/>.</summary>
+    public async Task<bool> SettledAsync(TimeSpan limit)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (RestoringSession || transitionPending)
+        {
+            if (clock.Elapsed >= limit) return false;
+            await Task.Delay(20);
+        }
+        return true;
     }
 
     public async Task NewTabAsync()
@@ -212,6 +279,35 @@ public sealed class TabsViewModel : INotifyPropertyChanged
         return true;
     }
 
+    /// <summary>The tab menu's Close others: every tab but <paramref name="keep"/>. False when a question about saving was cancelled.</summary>
+    public Task<bool> CloseOthersAsync(DocumentTab keep) => CloseManyAsync(Tabs.Where(t => t != keep).ToList(), keep);
+
+    /// <summary>The tab menu's Close tabs to the right: those after <paramref name="tab"/> in the strip.</summary>
+    public Task<bool> CloseToTheRightAsync(DocumentTab tab) =>
+        Tabs.Contains(tab) ? CloseManyAsync(Tabs.Skip(Tabs.IndexOf(tab) + 1).ToList(), tab) : Task.FromResult(false);
+
+    // As Typedown's TabsViewModel.CloseMany: tabs in the background with nothing unsaved go at once, not shown one by one
+    // to be asked about nothing; the others each the way the x closes one (CloseTabAsync: shown, asked about saving), and
+    // a question cancelled stops the rest. The tab the menu was opened on is shown after.
+    private async Task<bool> CloseManyAsync(List<DocumentTab> closing, DocumentTab keep)
+    {
+        if (RestoringSession || transitionPending || !Tabs.Contains(keep)) return false;
+        foreach (var tab in closing.Where(t => t != ActiveTab && t != keep && !t.IsDirty && t.Saved).ToList())
+        {
+            if (!Tabs.Contains(tab) || tab == ActiveTab) continue;
+            if (tab.FilePath == null) AutoBackup.Delete(null, tab.DocumentId);
+            Tabs.Remove(tab);
+            if (previousTab == tab) previousTab = null;
+        }
+        foreach (var tab in closing)
+        {
+            if (!Tabs.Contains(tab) || tab == keep) continue;
+            if (!await CloseTabAsync(tab)) return false;
+        }
+        if (Tabs.Contains(keep) && keep != ActiveTab) await SwitchToAsync(keep);
+        return true;
+    }
+
     /// <summary>Save prompt for every dirty tab; false when the user cancelled.</summary>
     public async Task<bool> AskToSaveAllAsync()
     {
@@ -279,8 +375,10 @@ public sealed class TabsViewModel : INotifyPropertyChanged
             tab.IsDirty = !document.Saved;
             return;
         }
-        // An untitled tab has a crash backup; a named file can disappear after SessionMemory.Load checked it.
-        var backup = tab.FilePath == null ? AutoBackup.Read(null, tab.DocumentId) : null;
+        // An untitled tab has a crash backup; a named file can disappear after SessionMemory.Load checked it - the tab
+        // becomes untitled, and the file's unsaved text (its backup) comes with it rather than staying on disk unread
+        // (the audit's A06, as SessionMemory.Load does for a file gone at the start).
+        var backup = tab.FilePath == null || AutoBackup.AdoptAsUntitled(tab.FilePath, tab.DocumentId) ? AutoBackup.Read(null, tab.DocumentId) : null;
         if (tab.FilePath != null) tab.FilePath = null;
         await document.ResetToUntitledAsync(tab.DocumentId, discardCurrent: false, recoveredText: backup);
         tab.IsDeferred = false;
