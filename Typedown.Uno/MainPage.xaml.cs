@@ -175,6 +175,8 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
         window = App.WindowFor(XamlRoot) ?? App.MainWindow;
         // This window's X11 id (Uno exposes no handle). It may not exist yet, so the lookup is retried later.
         NativeWindow();
+        // Where it was the last time (MainPage.WindowPlacement), once its X11 window is there; kept as it moves from then on.
+        _ = PlaceWindowAsync();
         if (window != null) window.Activated += (_, args) =>
         {
             PublishNativeChrome();
@@ -3416,6 +3418,8 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
         if (closing) return;
         if (tabs != null && !await tabs.AskToSaveAllAsync()) return;
         closing = true;
+        // Where it is, kept before the settings are written: the last window closed decides where the next start comes up.
+        KeepPlacementNow();
         tabs?.SaveSession(workFolder);
         // The last window: the scratchpad closed first, so its place (a setting) is in the settings written now.
         if (App.Windows.Count <= 1) Views.ScratchpadWindow.CloseForExit();
@@ -3435,6 +3439,8 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
     private void NewWindow(string? file = null)
     {
         if (file != null && App.ShowWhereOpen(file) != null) return;
+        // This window's place kept first: the new one comes set off from it, not from wherever a window was kept last.
+        KeepPlacementNow();
         App.CreateWindow(file);
     }
 

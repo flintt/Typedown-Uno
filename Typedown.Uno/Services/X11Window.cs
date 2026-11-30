@@ -140,20 +140,37 @@ public static class X11Window
             var root = XRootWindow(display, XDefaultScreen(display));
             if (!XTranslateCoordinates(display, window, root, 0, 0, out var x, out var y, out _)) return null;
             if (XGetGeometry(display, window, out _, out _, out _, out var width, out var height, out _, out _) == 0) return null;
-            int left = 0, top = 0;
-            if (XGetWindowProperty(display, window, XInternAtom(display, "_NET_FRAME_EXTENTS", false), IntPtr.Zero, (IntPtr)4, false, IntPtr.Zero,
-                    out _, out _, out var items, out _, out var data) == 0 && data != IntPtr.Zero)
-            {
-                // left, right, top, bottom, as longs
-                if ((long)items >= 4) { left = (int)Marshal.ReadIntPtr(data, 0); top = (int)Marshal.ReadIntPtr(data, 2 * IntPtr.Size); }
-                XFree(data);
-            }
-            return (x - left, y - top, (int)width, (int)height);
+            var frame = FrameExtents(window);
+            return (x - frame.Left, y - frame.Top, (int)width, (int)height);
         }
         catch (Exception ex)
         {
             Log.Error("window bounds", ex);
             return null;
+        }
+    }
+
+    /// <summary>What the window manager's frame adds round <paramref name="window"/> (<c>_NET_FRAME_EXTENTS</c>), zeros when none.</summary>
+    public static (int Left, int Right, int Top, int Bottom) FrameExtents(IntPtr window)
+    {
+        if (!EnsureDisplay() || window == IntPtr.Zero) return default;
+        try
+        {
+            if (XGetWindowProperty(display, window, XInternAtom(display, "_NET_FRAME_EXTENTS", false), IntPtr.Zero, (IntPtr)4, false, IntPtr.Zero,
+                    out _, out _, out var items, out _, out var data) != 0 || data == IntPtr.Zero)
+                return default;
+            try
+            {
+                // left, right, top, bottom, as longs
+                if ((long)items < 4) return default;
+                return ((int)Marshal.ReadIntPtr(data, 0), (int)Marshal.ReadIntPtr(data, IntPtr.Size), (int)Marshal.ReadIntPtr(data, 2 * IntPtr.Size), (int)Marshal.ReadIntPtr(data, 3 * IntPtr.Size));
+            }
+            finally { XFree(data); }
+        }
+        catch (Exception ex)
+        {
+            Log.Error("frame extents", ex);
+            return default;
         }
     }
 
@@ -173,6 +190,132 @@ public static class X11Window
         {
             Log.Error("move window", ex);
         }
+    }
+
+    /// <summary>
+    /// What the window manager says of <paramref name="window"/> (<c>_NET_WM_STATE</c>): maximized (both ways), minimized
+    /// (hidden), full screen. Null when it cannot be read.
+    /// </summary>
+    public static (bool Maximized, bool Hidden, bool FullScreen)? State(IntPtr window)
+    {
+        if (!EnsureDisplay() || window == IntPtr.Zero) return null;
+        try
+        {
+            if (XGetWindowProperty(display, window, XInternAtom(display, "_NET_WM_STATE", false), IntPtr.Zero, (IntPtr)32, false, IntPtr.Zero,
+                    out _, out var format, out var items, out _, out var data) != 0)
+                return null;
+            var atoms = new HashSet<IntPtr>();
+            if (data != IntPtr.Zero)
+            {
+                try
+                {
+                    if (format == 32)
+                        for (var i = 0; i < (long)items; i++) atoms.Add(Marshal.ReadIntPtr(data, i * IntPtr.Size));
+                }
+                finally { XFree(data); }
+            }
+            bool Has(string name) => atoms.Contains(XInternAtom(display, name, false));
+            return (Has("_NET_WM_STATE_MAXIMIZED_VERT") && Has("_NET_WM_STATE_MAXIMIZED_HORZ"), Has("_NET_WM_STATE_HIDDEN"), Has("_NET_WM_STATE_FULLSCREEN"));
+        }
+        catch (Exception ex)
+        {
+            Log.Error("window state", ex);
+            return null;
+        }
+    }
+
+    /// <summary>Asks the window manager to maximize <paramref name="window"/> both ways, or no longer (<c>_NET_WM_STATE</c>).</summary>
+    public static void SetMaximized(IntPtr window, bool maximized)
+    {
+        if (!EnsureDisplay() || window == IntPtr.Zero) return;
+        try
+        {
+            var root = XRootWindow(display, XDefaultScreen(display));
+            var message = new ClientMessage
+            {
+                Type = 33, // ClientMessage
+                SendEvent = 1,
+                Display = display,
+                Window = window,
+                MessageType = XInternAtom(display, "_NET_WM_STATE", false),
+                Format = 32,
+                Data0 = (IntPtr)(maximized ? 1 : 0), // _NET_WM_STATE_ADD or _NET_WM_STATE_REMOVE
+                Data1 = XInternAtom(display, "_NET_WM_STATE_MAXIMIZED_VERT", false),
+                Data2 = XInternAtom(display, "_NET_WM_STATE_MAXIMIZED_HORZ", false),
+                Data3 = (IntPtr)1, // asked by an application
+            };
+            XSendEvent(display, root, false, (IntPtr)((1 << 20) | (1 << 19)), ref message);
+            XFlush(display);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("maximize window", ex);
+        }
+    }
+
+    [DllImport("libXrandr.so.2")] private static extern IntPtr XRRGetMonitors(IntPtr display, IntPtr window, bool getActive, out int count);
+    [DllImport("libXrandr.so.2")] private static extern void XRRFreeMonitors(IntPtr monitors);
+
+    /// <summary>
+    /// The screens there are now, the primary first: each monitor's area (XRandR's monitors) less the panels (the window
+    /// manager's <c>_NET_WORKAREA</c>), or the whole root window when the monitors cannot be read. Empty when nothing can.
+    /// </summary>
+    public static List<ScreenRect> Screens()
+    {
+        var screens = new List<ScreenRect>();
+        if (!EnsureDisplay()) return screens;
+        try
+        {
+            var root = XRootWindow(display, XDefaultScreen(display));
+            try
+            {
+                var monitors = XRRGetMonitors(display, root, true, out var count);
+                if (monitors != IntPtr.Zero)
+                {
+                    try
+                    {
+                        // XRRMonitorInfo: Atom name; Bool primary, automatic; int noutput, x, y, width, height, mwidth, mheight; RROutput* outputs.
+                        var size = IntPtr.Size + 9 * 4 + 4 + IntPtr.Size;
+                        for (var i = 0; i < count; i++)
+                        {
+                            var at = monitors + i * size;
+                            var primary = Marshal.ReadInt32(at, IntPtr.Size) != 0;
+                            var rect = new ScreenRect(Marshal.ReadInt32(at, IntPtr.Size + 12), Marshal.ReadInt32(at, IntPtr.Size + 16),
+                                Marshal.ReadInt32(at, IntPtr.Size + 20), Marshal.ReadInt32(at, IntPtr.Size + 24));
+                            if (primary) screens.Insert(0, rect); else screens.Add(rect);
+                        }
+                    }
+                    finally { XRRFreeMonitors(monitors); }
+                }
+            }
+            catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
+            {
+                Log.Write($"screens: XRandR unavailable ({ex.GetType().Name})");
+            }
+            if (screens.Count == 0 && XGetGeometry(display, root, out _, out _, out _, out var width, out var height, out _, out _) != 0)
+                screens.Add(new ScreenRect(0, 0, (int)width, (int)height));
+            // The work area, the panels left out: one for the whole desktop (the first desktop's), cut to each screen.
+            if (XGetWindowProperty(display, root, XInternAtom(display, "_NET_WORKAREA", false), IntPtr.Zero, (IntPtr)4, false, IntPtr.Zero,
+                    out _, out var format, out var items, out _, out var data) == 0 && data != IntPtr.Zero)
+            {
+                try
+                {
+                    if (format == 32 && (long)items >= 4)
+                    {
+                        var work = new ScreenRect((int)Marshal.ReadIntPtr(data, 0), (int)Marshal.ReadIntPtr(data, IntPtr.Size),
+                            (int)Marshal.ReadIntPtr(data, 2 * IntPtr.Size), (int)Marshal.ReadIntPtr(data, 3 * IntPtr.Size));
+                        for (var i = 0; i < screens.Count; i++)
+                            if (screens[i].Intersect(work) is { Width: > 0 } inside) screens[i] = inside;
+                    }
+                }
+                finally { XFree(data); }
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error("screens", ex);
+        }
+        return screens;
     }
 
     /// <summary>

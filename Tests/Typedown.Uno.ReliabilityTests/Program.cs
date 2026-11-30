@@ -567,6 +567,52 @@ try
     await bad.FlushAsync();
     Check(new ScratchpadStore(badFile).Text == "new" && File.ReadAllText(badFile + ".bad") == "{ not json", "scratchpad: the next change written, the .bad copy kept");
 
+    // Where the main window was (WindowPlacement, Typedown's StartupPlacement): read back from the settings as written,
+    // nothing taken from what is not a placement; brought onto a screen when it is on none now; set off for a window
+    // opened beside another.
+    var placed = new WindowPlacement(140, 90, 1000, 640, true);
+    var placedJson = System.Text.Json.JsonSerializer.Serialize(new { WindowBounds = placed.ToSettings(), WindowMaximized = placed.Maximized });
+    using (var placedDoc = System.Text.Json.JsonDocument.Parse(placedJson))
+    {
+        var bounds = placedDoc.RootElement.GetProperty("WindowBounds").EnumerateArray().Select(e => e.GetInt32()).ToArray();
+        Check(WindowPlacement.FromSettings(bounds, placedDoc.RootElement.GetProperty("WindowMaximized").GetBoolean()) == placed,
+            $"window placement: read back from the settings as written, maximized and its normal bounds ({placedJson})");
+    }
+    Check(WindowPlacement.FromSettings(null, false) == null && WindowPlacement.FromSettings(new[] { 1, 2, 3 }, false) == null
+        && WindowPlacement.FromSettings(new[] { 1, 2, 0, 500 }, false) == null && WindowPlacement.FromSettings(new[] { 1, 2, 800, -5 }, false) == null
+        && WindowPlacement.FromSettings(new[] { 1 << 24, 0, 800, 600 }, false) == null,
+        "window placement: none saved, too few numbers, no size or far past any screen is no placement");
+    var oneScreen = new[] { new ScreenRect(0, 0, 1920, 1050) };
+    var onScreen = new WindowPlacement(300, 200, 1130, 700, false);
+    Check(onScreen.FitTo(oneScreen) == onScreen, "window placement: on the screen, left as it was");
+    var halfOff = new WindowPlacement(1500, 600, 1130, 700, false);
+    Check(halfOff.FitTo(oneScreen) == halfOff, "window placement: partly off the screen but its title bar on it, left where it was put");
+    var gone = new WindowPlacement(2200, 300, 1130, 700, false).FitTo(oneScreen);
+    Check(gone == new WindowPlacement(1920 - 1130, 300, 1130, 700, false), $"window placement: on a screen unplugged (right of this one), brought to its edge ({gone})");
+    var above = new WindowPlacement(400, -500, 1130, 700, true).FitTo(oneScreen);
+    Check(above == new WindowPlacement(400, 0, 1130, 700, true), $"window placement: its title bar above the screen, brought down onto it, maximized still ({above})");
+    var big = new WindowPlacement(-3000, -2000, 2560, 1400, false).FitTo(new[] { new ScreenRect(0, 0, 1366, 738) });
+    Check(big == new WindowPlacement(0, 0, 1366, 738, false), $"window placement: larger than the smaller screen now, off it: made the screen's size, put on it ({big})");
+    var tiny = new WindowPlacement(10, 10, 20, 5, false).FitTo(oneScreen);
+    Check(tiny == new WindowPlacement(10, 10, WindowPlacement.MinWidth, WindowPlacement.MinHeight, false), $"window placement: a size too small for use made {WindowPlacement.MinWidth} x {WindowPlacement.MinHeight} ({tiny})");
+    Check(new WindowPlacement(10, 10, 20, 5, false).FitTo(Array.Empty<ScreenRect>()) == new WindowPlacement(10, 10, WindowPlacement.MinWidth, WindowPlacement.MinHeight, false),
+        "window placement: no screens known, only the size made sane");
+    var twoScreens = new[] { new ScreenRect(1920, 0, 1280, 1024), new ScreenRect(0, 0, 1920, 1080) };
+    var onSecond = new WindowPlacement(200, 100, 1000, 700, false);
+    Check(onSecond.FitTo(twoScreens) == onSecond, "window placement: on the second of two screens, left there");
+    var nowhere = new WindowPlacement(5000, 3000, 1000, 700, false).FitTo(twoScreens);
+    Check(nowhere == new WindowPlacement(1920 + 1280 - 1000, 1024 - 700, 1000, 700, false), $"window placement: on no screen, put within the first (the primary) as near as it fits ({nowhere})");
+    var mostly = new WindowPlacement(100, 1070, 1000, 700, false).FitTo(twoScreens);
+    Check(mostly == new WindowPlacement(100, 1080 - 700, 1000, 700, false), $"window placement: its title bar off the screens, onto the screen most of it is on ({mostly})");
+    var framed = new WindowPlacement(3000, 2000, 900, 600, false).FitTo(new[] { new ScreenRect(0, 0, 1400, 900) }, 8, 32);
+    Check(framed == new WindowPlacement(1400 - 900 - 8, 900 - 600 - 32, 900, 600, false), $"window placement: brought onto the screen with its frame on it too, borders and title bar ({framed})");
+    var framedBig = new WindowPlacement(-3000, 0, 2560, 1400, false).FitTo(new[] { new ScreenRect(0, 0, 1366, 738) }, 8, 32);
+    Check(framedBig == new WindowPlacement(0, 0, 1366 - 8, 738 - 32, false), $"window placement: made the screen's size less its frame ({framedBig})");
+    var beside = onScreen.Offset(WindowPlacement.NewWindowStep);
+    Check(beside == new WindowPlacement(308, 208, 1130, 700, false), $"window placement: a window opened beside another, 8 px lower right of it ({beside})");
+    var cascaded = new WindowPlacement(1920 - 1130, 1050 - 40, 1130, 700, false).Offset(WindowPlacement.NewWindowStep * 3).FitTo(oneScreen);
+    Check(cascaded.Y + 30 <= 1050 && cascaded.X + 1130 <= 1920, $"window placement: set off past the screen's bottom, brought back onto it ({cascaded})");
+
     // Another launch's files handed over (SingleInstance): a list longer than one read of the socket comes whole, every
     // file in its order, the last one not cut short - one Receive took what had come so far and dropped the rest.
     if (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
