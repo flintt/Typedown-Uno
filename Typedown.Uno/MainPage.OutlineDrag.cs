@@ -103,7 +103,50 @@ public sealed partial class MainPage
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => outlineDragEnded = false);
         if (drop is not { } d) { Services.Log.Write($"outline: section {from.Slug} dropped nowhere"); return; }
         Services.Log.Write($"outline: section {from.Slug} dropped {d.where} {d.to.Slug}");
+        // The heading marked as current keeps its slug (its block's key) through the move but not its place: marked and
+        // brought into view again as the outline came back with the edit, the outline ran down to where it went. Nothing
+        // is marked until the page's report after the move names the caret's heading - the one moved, where the page
+        // puts the caret (sectionMoveCtrl.js).
+        outlineSlugBeforeMove = currentOutlineSlug;
+        currentOutlineSlug = null;
+        OutlineList.SelectedItem = null;
         await Post("MoveSection", new { from = from.Slug, to = d.to.Slug, where = d.where });
+    }
+
+    private string? outlineSlugBeforeMove;
+
+    /// <summary>
+    /// After the page's answer to MoveSection. Moved: the page shows the section where it went, as a click on its row
+    /// would - the caret is there, and the outline marks it - instead of the text that came up into its place under a
+    /// caret gone from view. Refused: nothing changed, and no report comes to mark anything; the heading marked before
+    /// is marked again.
+    /// </summary>
+    private async void FollowOutlineAfterMove(bool moved, string? slug)
+    {
+        if (moved && slug != null) await Post("ScrollTo", new { slug });
+        await Task.Delay(400);
+        if (currentOutlineSlug == null && outlineSlugBeforeMove != null)
+        {
+            currentOutlineSlug = outlineSlugBeforeMove;
+            MarkOutlineCurrent();
+        }
+        outlineSlugBeforeMove = null;
+        // Where the outline stands once it has followed (by the row's place, not the heading's words): what
+        // Tools/outline-drag-check.sh reads.
+        await Task.Delay(200);
+        var rows = OutlineRows();
+        var at = rows.FindIndex(r => r.Slug == currentOutlineSlug);
+        var scrolled = OutlineScrollViewer(OutlineList)?.VerticalOffset;
+        Services.Log.Write($"outline: current heading after the move: row {at} of {rows.Count}, the outline scrolled to {scrolled:F0}");
+    }
+
+    private static ScrollViewer? OutlineScrollViewer(DependencyObject node)
+    {
+        if (node is ScrollViewer viewer) return viewer;
+        var count = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(node);
+        for (var i = 0; i < count; i++)
+            if (OutlineScrollViewer(Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(node, i)) is { } found) return found;
+        return null;
     }
 
     private void OnOutlinePointerCaptureLost(object sender, PointerRoutedEventArgs e)
@@ -198,7 +241,9 @@ public sealed partial class MainPage
     /// <summary>The page's answer to MoveSection: moved (the outline comes with the edit), or not and why.</summary>
     private void OnSectionMoved(JsonNode? args)
     {
-        if (args?["ok"]?.GetValue<bool>() == true) { Services.Log.Write($"outline: section {args?["from"]} moved"); return; }
+        var moved = args?["ok"]?.GetValue<bool>() == true;
+        FollowOutlineAfterMove(moved, args?["from"]?.ToString());
+        if (moved) { Services.Log.Write($"outline: section {args?["from"]} moved"); return; }
         var reason = args?["reason"]?.ToString();
         var heading = args?["heading"]?.ToString();
         var level = args?["level"]?.GetValue<int>();

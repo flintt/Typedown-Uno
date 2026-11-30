@@ -357,9 +357,29 @@ public sealed class AppSettings : INotifyPropertyChanged
     public bool HedgeDocPublishReadOnly { get => hedgeDocPublishReadOnly; set => Set(ref hedgeDocPublishReadOnly, value); }
 
     // ---- window ----
-    private double windowWidth = 1130, windowHeight = 700;
-    public double WindowWidth { get => windowWidth; set => Set(ref windowWidth, value); }
-    public double WindowHeight { get => windowHeight; set => Set(ref windowHeight, value); }
+    // Where the main window was (Typedown's StartupPlacement; Services.WindowPlacement): kept as it is moved, sized,
+    // maximized and closed, and put back at the next start. The old WindowWidth/WindowHeight (1130 x 700, never read nor
+    // written) are gone: a settings file that has them still loads.
+    private int[]? windowBounds;
+    /// <summary>The main window's normal bounds, in screen pixels: its frame's top left, its size (null before it was first seen).</summary>
+    public int[]? WindowBounds { get => windowBounds; set => Set(ref windowBounds, value); }
+
+    private bool windowMaximized;
+    /// <summary>The main window was maximized (<see cref="WindowBounds"/> then what it comes back to un-maximized).</summary>
+    public bool WindowMaximized { get => windowMaximized; set => Set(ref windowMaximized, value); }
+
+    /// <summary>The saved main window placement, or null; set, only what changed is written.</summary>
+    [JsonIgnore]
+    public WindowPlacement? MainWindowPlacement
+    {
+        get => WindowPlacement.FromSettings(windowBounds, windowMaximized);
+        set
+        {
+            if (value == null) return;
+            if (windowBounds is not { Length: 4 } b || !b.SequenceEqual(value.ToSettings())) WindowBounds = value.ToSettings();
+            WindowMaximized = value.Maximized;
+        }
+    }
 
     // ---- scratchpad (Typedown's, the user's 33) ----
     private bool scratchpadEnabled;

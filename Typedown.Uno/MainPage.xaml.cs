@@ -175,6 +175,8 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
         window = App.WindowFor(XamlRoot) ?? App.MainWindow;
         // This window's X11 id (Uno exposes no handle). It may not exist yet, so the lookup is retried later.
         NativeWindow();
+        // Where it was the last time (MainPage.WindowPlacement), once its X11 window is there; kept as it moves from then on.
+        _ = PlaceWindowAsync();
         if (window != null) window.Activated += (_, args) =>
         {
             PublishNativeChrome();
@@ -408,7 +410,21 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
         foreach (var it in items) if (it.Slug == currentOutlineSlug) { match = it; break; }
         if (match == null) { OutlineList.SelectedItem = null; return; }
         if (!ReferenceEquals(OutlineList.SelectedItem, match)) OutlineList.SelectedItem = match;
-        OutlineList.ScrollIntoView(match);
+        // Brought into view only when it is not in view, once the list has laid its rows out: a list just given its new
+        // rows (an edit's outline) has none yet, and Uno's ScrollIntoView then put the row at the top though it was in
+        // view - after a section dragged, the outline scrolled away from where it was let go.
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (!ReferenceEquals(OutlineList.SelectedItem, match) || OutlineRowInView(match)) return;
+            OutlineList.ScrollIntoView(match);
+        });
+    }
+
+    private bool OutlineRowInView(OutlineItem item)
+    {
+        if (OutlineList.ContainerFromItem(item) is not FrameworkElement row || row.ActualHeight <= 0) return false;
+        var bounds = row.TransformToVisual(OutlineList).TransformBounds(new Windows.Foundation.Rect(0, 0, row.ActualWidth, row.ActualHeight));
+        return bounds.Top >= 0 && bounds.Bottom <= OutlineList.ActualHeight;
     }
     // The file's encoding and line ending in the status bar, as Typedown's shows them ("GB18030 · LF"; a warning sign when
     // the file did not read whole, so nothing saves over it unasked). Nothing for an untitled document: no file was read.
@@ -1032,6 +1048,16 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
                 }
                 // Keep the last table of contents so switching to the outline shows it without waiting for an edit.
                 if (args?["tocUnchanged"]?.GetValue<bool>() != true) latestToc = state?["toc"];
+                // The visual editor's current heading is the caret's (the report's cur), as Typedown's outline marks it;
+                // reading mode's follows the page as it scrolls (OutlineCurrent), which the caret there would not. None
+                // when a selection spans two sections: the mark stays.
+                if (!settings.ReadOnly && state?["cur"]?["slug"]?.GetValue<string>() is string caretSlug)
+                    DispatcherQueue.TryEnqueue(() =>
+                    {
+                        if (caretSlug == currentOutlineSlug) return;
+                        currentOutlineSlug = caretSlug;
+                        MarkOutlineCurrent();
+                    });
                 if (settings.SidePaneOpen && settings.SidePanePage == 1 && !searchOpen)
                 {
                     var tocJson = latestToc?.ToJsonString();
@@ -3392,6 +3418,8 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
         if (closing) return;
         if (tabs != null && !await tabs.AskToSaveAllAsync()) return;
         closing = true;
+        // Where it is, kept before the settings are written: the last window closed decides where the next start comes up.
+        KeepPlacementNow();
         tabs?.SaveSession(workFolder);
         // The last window: the scratchpad closed first, so its place (a setting) is in the settings written now.
         if (App.Windows.Count <= 1) Views.ScratchpadWindow.CloseForExit();
@@ -3411,6 +3439,8 @@ public sealed partial class MainPage : Page, DocumentViewModel.IHostUi
     private void NewWindow(string? file = null)
     {
         if (file != null && App.ShowWhereOpen(file) != null) return;
+        // This window's place kept first: the new one comes set off from it, not from wherever a window was kept last.
+        KeepPlacementNow();
         App.CreateWindow(file);
     }
 

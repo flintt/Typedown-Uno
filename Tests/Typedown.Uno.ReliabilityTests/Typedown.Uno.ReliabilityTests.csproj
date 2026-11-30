@@ -23,6 +23,7 @@
     <Compile Include="../../Typedown.Uno/Services/SingleInstance.cs" Link="Services/SingleInstance.cs" />
     <Compile Include="../../Typedown.Uno/Services/ExitCleanup.cs" Link="Services/ExitCleanup.cs" />
     <Compile Include="../../Typedown.Uno/Services/ScratchpadStore.cs" Link="Services/ScratchpadStore.cs" />
+    <Compile Include="../../Typedown.Uno/Services/WindowPlacement.cs" Link="Services/WindowPlacement.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="UTF.Unknown" />

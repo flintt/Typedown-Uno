@@ -61,6 +61,7 @@ python3 Tools/Translations/generate.py --check
 - `status-bar-check.sh`: The status bar's save state and zoom: "Saved · <time>" for a file as it opens (its time on disk), "Not saved · <time>" once it is edited, "Saved · <the new time>" after Ctrl+S; the zoom's percent 100%, 113% after Ctrl+= (the font size 18), back after Ctrl+- and Ctrl+0.
 - `tab-menu-check.sh`: A tab's right-click menu: Copy path puts the tab's file's path on the clipboard, Show in file manager opens its folder, Close tabs to the right closes the tabs after it, Close others closes every other tab and shows it; an untitled tab's file items are off (its Copy path copies nothing).
 - `theme-switch-check.sh`: The theme changed while the app runs must look the way it does after a restart.
+- `window-placement-check.sh`: The main window comes back where it was: moved and sized, then closed with its close button, it starts again at that place and size; maximized and closed, it starts maximized, and un-maximized goes back to where it was before; ended without a close (SIGTERM) a second after a move, it has that place still; a place saved that is on no screen now (a monitor unplugged) brings it up on the screen; a second window (Ctrl+Shift+N) comes 8 px lower right of the first, not on top of it.
 - `windows-check.sh`: Two windows and dialogs, as the reader meets them.
 <!-- END generated: checks -->
 
